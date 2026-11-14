@@ -1,0 +1,322 @@
+@model Pedido
+@{
+    var editando = Model.Id > 0;
+    ViewData["Title"] = editando ? $"Editar pedido #{Model.Id}" : "Novo pedido";
+    var acao = editando ? "Editar" : "Novo";
+    var temClientes = ViewBag.TemClientes as bool? ?? false;
+    var pagamentoValor = ViewBag.PagamentoValor as decimal?;
+    var pagamentoForma = ViewBag.PagamentoForma as FormaPagamento? ?? FormaPagamento.Pix;
+    var itens = Model.Itens.Count > 0 ? Model.Itens : new List<ItemPedido> { new() };
+    var materiaisEstoque = ViewBag.MateriaisEstoque as List<Material> ?? new List<Material>();
+    var materiaisPedido = Model.Materiais.Count > 0 ? Model.Materiais : new List<PedidoMaterial> { new() };
+    var ptBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow"><a asp-action="Index">Pedidos</a></p>
+    <h1 class="page-title">@(editando ? $"Editar pedido #{Model.Id}" : "Novo pedido")</h1>
+  </div>
+</div>
+
+@if (!temClientes)
+{
+  <div class="empty-state">
+    <i class="bi bi-person-plus"></i>
+    <p>Para registrar um pedido, cadastre primeiro o cliente.</p>
+    <a class="btn btn-primaria" asp-controller="Clientes" asp-action="Novo">Cadastrar cliente</a>
+  </div>
+}
+else
+{
+  <form asp-action="@acao" asp-route-id="@(editando ? Model.Id.ToString() : null)" method="post" class="form-papel" id="formPedido"
+        data-ja-pago="@Model.ValorPago.ToString(System.Globalization.CultureInfo.InvariantCulture)" novalidate>
+    <div asp-validation-summary="ModelOnly" class="alert alert-papel alert-erro"></div>
+
+    <div class="row g-4">
+      <!-- Coluna principal -->
+      <div class="col-xl-8">
+
+        <!-- 1. Cliente e datas -->
+        <section class="paper-card mb-4">
+          <h2 class="block-title"><span class="passo">1</span> Cliente e prazo</h2>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label asp-for="ClienteId" class="form-label"></label>
+              <div class="input-group">
+                <select asp-for="ClienteId" asp-items="ViewBag.Clientes" class="form-select" id="campoCliente">
+                  <option value="0">Escolha o cliente...</option>
+                </select>
+                <a class="btn btn-outline-ink" asp-controller="Clientes" asp-action="Novo" title="Cadastrar novo cliente"><i class="bi bi-person-plus"></i></a>
+              </div>
+              <span asp-validation-for="ClienteId" class="text-danger small"></span>
+            </div>
+            <div class="col-6 col-md-3">
+              <label asp-for="DataPedido" class="form-label"></label>
+              <input asp-for="DataPedido" class="form-control">
+              <span asp-validation-for="DataPedido" class="text-danger small"></span>
+            </div>
+            <div class="col-6 col-md-3">
+              <label asp-for="DataEntrega" class="form-label"></label>
+              <input asp-for="DataEntrega" class="form-control">
+              <span asp-validation-for="DataEntrega" class="text-danger small"></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Itens -->
+        <section class="paper-card mb-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="block-title mb-0"><span class="passo">2</span> O que é</h2>
+            <button type="button" class="btn btn-outline-ink btn-sm" id="btnAddItem"><i class="bi bi-plus-lg me-1"></i> Adicionar item</button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-itens align-middle mb-0">
+              <thead>
+                <tr>
+                  <th style="width: 28%">Produto</th>
+                  <th style="width: 9%">Qtd.</th>
+                  <th>Personalização (nome, cores, tema...)</th>
+                  <th style="width: 14%">Preço unit.</th>
+                  <th style="width: 12%" class="text-end">Subtotal</th>
+                  <th style="width: 44px"></th>
+                </tr>
+              </thead>
+              <tbody id="itens">
+                @for (var i = 0; i < itens.Count; i++)
+                {
+                  var item = itens[i];
+                  <tr class="item-linha">
+                    <td><input name="Itens[@i].Produto" value="@item.Produto" class="form-control" list="produtosSugeridos" placeholder="Ex.: Planner Permanente" data-campo="Produto"></td>
+                    <td><input name="Itens[@i].Quantidade" value="@item.Quantidade" type="number" min="1" class="form-control text-center" data-campo="Quantidade" data-calc></td>
+                    <td><input name="Itens[@i].Personalizacao" value="@item.Personalizacao" class="form-control" placeholder="Ex.: nome &quot;Ana&quot; em dourado, capa floral" data-campo="Personalizacao"></td>
+                    <td><input name="Itens[@i].PrecoUnitario" value="@item.PrecoUnitario.ToString("0.00")" type="text" inputmode="decimal" class="form-control text-end" data-campo="PrecoUnitario" data-dinheiro data-calc></td>
+                    <td class="text-end fw-bold text-nowrap" data-subtotal>@item.Subtotal.ToString("C")</td>
+                    <td><button type="button" class="btn btn-icon-round btn-sm" data-remover title="Remover item"><i class="bi bi-trash"></i></button></td>
+                  </tr>
+                }
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="4" class="text-end">Total do pedido</td>
+                  <td class="text-end text-nowrap total-pedido" id="totalPedido">@Model.ValorTotal.ToString("C")</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <datalist id="produtosSugeridos">
+            <option value="Planner Permanente"></option>
+            <option value="Devocional Permanente"></option>
+            <option value="365 Mensagens de Afeto"></option>
+            <option value="Agenda Diária"></option>
+            <option value="Caderno Personalizado"></option>
+            <option value="Etiquetas Personalizadas"></option>
+          </datalist>
+          <p class="text-muted-ink small mt-2 mb-0"><i class="bi bi-info-circle"></i> Linhas em branco são ignoradas. Use vírgula nos centavos (ex.: 92,50).</p>
+        </section>
+
+        <!-- 3. Materiais utilizados -->
+        <section class="paper-card mb-4">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h2 class="block-title mb-0"><span class="passo">3</span> Materiais utilizados</h2>
+            <button type="button" class="btn btn-outline-ink btn-sm" id="btnAddMaterial"><i class="bi bi-plus-lg me-1"></i> Adicionar material</button>
+          </div>
+          <p class="text-muted-ink small mb-3">
+            <i class="bi bi-box-seam"></i> A baixa no estoque é feita <strong>só quando o pedido entra em "Em produção"</strong>.
+            @if (Model.EstoqueBaixado)
+            {
+              <span class="selo-estoque baixado ms-1"><i class="bi bi-check2-circle"></i> já baixado — ao salvar, o estoque é ajustado</span>
+            }
+          </p>
+
+          @if (materiaisEstoque.Count == 0)
+          {
+            <p class="empty-line">Nenhum material cadastrado no estoque. <a asp-controller="Estoque" asp-action="Novo">Cadastrar material</a></p>
+          }
+          else
+          {
+            <div class="table-responsive">
+              <table class="table table-materiais align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Material</th>
+                    <th style="width: 22%">Quantidade</th>
+                    <th style="width: 22%">No estoque agora</th>
+                    <th style="width: 44px"></th>
+                  </tr>
+                </thead>
+                <tbody id="materiais">
+                  @foreach (var pm in materiaisPedido)
+                  {
+                    <tr class="mat-linha">
+                      <td>
+                        <select class="form-select" data-campo-mat="MaterialId">
+                          <option value="0">Escolha o material...</option>
+                          @foreach (var m in materiaisEstoque)
+                          {
+                            var info = $"{m.QuantidadeAtual.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                            if (m.Id == pm.MaterialId)
+                            {
+                              <option value="@m.Id" data-sigla="@m.Sigla" data-estoque="@info" selected>@m.Nome</option>
+                            }
+                            else
+                            {
+                              <option value="@m.Id" data-sigla="@m.Sigla" data-estoque="@info">@m.Nome</option>
+                            }
+                          }
+                        </select>
+                      </td>
+                      <td>
+                        <div class="input-group">
+                          <input type="text" inputmode="decimal" class="form-control text-end" data-campo-mat="Quantidade" data-decimal
+                                 value="@(pm.Quantidade > 0 ? pm.Quantidade.ToString("0.###", ptBR) : "")" placeholder="0">
+                          <span class="input-group-text" data-mat-sigla>un</span>
+                        </div>
+                      </td>
+                      <td><span class="mat-disponivel" data-mat-disponivel>—</span></td>
+                      <td><button type="button" class="btn btn-icon-round btn-sm" data-remover-mat title="Remover material"><i class="bi bi-trash"></i></button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <p class="text-muted-ink small mt-2 mb-0"><i class="bi bi-info-circle"></i> Linhas sem material são ignoradas. Peso e metragem aceitam decimais (ex.: 0,5 m).</p>
+          }
+        </section>
+
+        <!-- 4. Entrega -->
+        <section class="paper-card mb-4">
+          <h2 class="block-title"><span class="passo">4</span> Entrega ou retirada</h2>
+          <div class="opcoes-entrega mb-3">
+            @foreach (var forma in Enum.GetValues<FormaEntrega>())
+            {
+              var id = "entrega" + forma;
+              <input type="radio" class="btn-check" name="FormaEntrega" id="@id" value="@forma" checked="@(Model.FormaEntrega == forma)" data-entrega>
+              <label class="btn btn-opcao" for="@id"><i class="bi @forma.Icone() me-1"></i> @(forma == FormaEntrega.Entrega ? "Entrega" : "Retirada no atelier")</label>
+            }
+          </div>
+          <div id="blocoEndereco" class="@(Model.FormaEntrega == FormaEntrega.Entrega ? "" : "d-none")">
+            <label asp-for="EnderecoEntrega" class="form-label"></label>
+            <input asp-for="EnderecoEntrega" class="form-control" id="campoEndereco" placeholder="Rua, número, bairro, cidade">
+            <small class="text-muted-ink" id="dicaEndereco">Se ficar em branco, usa o endereço do cadastro do cliente.</small>
+            <span asp-validation-for="EnderecoEntrega" class="text-danger small d-block"></span>
+          </div>
+        </section>
+
+        <!-- Observações -->
+        <section class="paper-card">
+          <label asp-for="Observacoes" class="form-label"></label>
+          <textarea asp-for="Observacoes" class="form-control" rows="2" placeholder="Embalagem para presente, envio pelos Correios, combinado com a cliente..."></textarea>
+          <span asp-validation-for="Observacoes" class="text-danger small"></span>
+        </section>
+      </div>
+
+      <!-- Coluna lateral -->
+      <div class="col-xl-4">
+        <div class="sticky-xl">
+          <section class="paper-card mb-4">
+            <h2 class="block-title"><span class="passo">5</span> Pagamento</h2>
+            <label asp-for="CondicaoPagamento" class="form-label"></label>
+            <select asp-for="CondicaoPagamento" asp-items="Html.GetEnumSelectList<CondicaoPagamento>()" class="form-select" id="campoCondicao"></select>
+            <span asp-validation-for="CondicaoPagamento" class="text-danger small d-block"></span>
+            <div class="regra-box mt-2" id="regraPagamento"></div>
+
+            @if (!editando)
+            {
+              <hr>
+              <label class="form-label" for="pagamentoValor">Valor já recebido agora (R$)</label>
+              <div class="input-group">
+                <input type="text" inputmode="decimal" class="form-control text-end" id="pagamentoValor" name="pagamentoValor"
+                       value="@(pagamentoValor?.ToString("0.00"))" placeholder="0,00" data-dinheiro>
+                <select class="form-select" name="pagamentoForma" style="max-width: 150px">
+                  @foreach (var f in Enum.GetValues<FormaPagamento>())
+                  {
+                    if (f == pagamentoForma)
+                    {
+                      <option value="@f" selected>@f.Nome()</option>
+                    }
+                    else
+                    {
+                      <option value="@f">@f.Nome()</option>
+                    }
+                  }
+                </select>
+              </div>
+              <div class="d-flex gap-2 mt-2">
+                <button type="button" class="btn btn-sm btn-outline-ink" data-preencher="total">Recebeu 100%</button>
+                <button type="button" class="btn btn-sm btn-outline-ink" data-preencher="metade">Recebeu 50%</button>
+              </div>
+              <small class="text-muted-ink d-block mt-2">Outros pagamentos são registrados depois, na tela do pedido.</small>
+            }
+            else
+            {
+              <hr>
+              <ul class="resumo-list">
+                <li><span>Já pago</span><strong>@Model.ValorPago.ToString("C")</strong></li>
+              </ul>
+              <small class="text-muted-ink">Pagamentos são registrados na tela do pedido.</small>
+            }
+          </section>
+
+          <section class="paper-card mb-4">
+            <h2 class="block-title"><span class="passo">6</span> Status</h2>
+            <select asp-for="Status" asp-items="Html.GetEnumSelectList<StatusPedido>()" class="form-select" id="campoStatus"></select>
+            <span asp-validation-for="Status" class="text-danger small d-block mt-1"></span>
+            <div class="regra-box alerta mt-2" id="avisoStatus"></div>
+            <small class="text-muted-ink d-block mt-2">Novo pedido normalmente começa como <strong>Orçamento</strong>. Para cliente que não é recorrente, só dá para salvar em <strong>Elaboração de arte</strong> (ou depois) com o pagamento da condição já recebido.</small>
+          </section>
+
+          <div class="d-grid gap-2">
+            <button type="submit" class="btn btn-primaria btn-lg"><i class="bi bi-check-lg me-1"></i> Salvar pedido</button>
+            <a class="btn btn-link" asp-action="@(editando ? "Detalhes" : "Index")" asp-route-id="@(editando ? Model.Id.ToString() : null)">Cancelar</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <!-- Modelo de linha usado pelo botão "Adicionar item" -->
+  <template id="modeloItem">
+    <tr class="item-linha">
+      <td><input class="form-control" list="produtosSugeridos" placeholder="Ex.: Planner Permanente" data-campo="Produto"></td>
+      <td><input type="number" min="1" value="1" class="form-control text-center" data-campo="Quantidade" data-calc></td>
+      <td><input class="form-control" placeholder="Ex.: nome &quot;Ana&quot; em dourado, capa floral" data-campo="Personalizacao"></td>
+      <td><input type="text" inputmode="decimal" value="0,00" class="form-control text-end" data-campo="PrecoUnitario" data-dinheiro data-calc></td>
+      <td class="text-end fw-bold text-nowrap" data-subtotal>R$ 0,00</td>
+      <td><button type="button" class="btn btn-icon-round btn-sm" data-remover title="Remover item"><i class="bi bi-trash"></i></button></td>
+    </tr>
+  </template>
+
+  <!-- Modelo de linha usado pelo botão "Adicionar material" -->
+  <template id="modeloMaterial">
+    <tr class="mat-linha">
+      <td>
+        <select class="form-select" data-campo-mat="MaterialId">
+          <option value="0">Escolha o material...</option>
+          @foreach (var m in materiaisEstoque)
+          {
+            <option value="@m.Id" data-sigla="@m.Sigla" data-estoque="@m.QuantidadeAtual.ToString(System.Globalization.CultureInfo.InvariantCulture)">@m.Nome</option>
+          }
+        </select>
+      </td>
+      <td>
+        <div class="input-group">
+          <input type="text" inputmode="decimal" class="form-control text-end" data-campo-mat="Quantidade" data-decimal placeholder="0">
+          <span class="input-group-text" data-mat-sigla>un</span>
+        </div>
+      </td>
+      <td><span class="mat-disponivel" data-mat-disponivel>—</span></td>
+      <td><button type="button" class="btn btn-icon-round btn-sm" data-remover-mat title="Remover material"><i class="bi bi-trash"></i></button></td>
+    </tr>
+  </template>
+
+}
+
+@section Scripts {
+  <script>
+    window.clientesInfo = @Json.Serialize((object)ViewBag.ClientesInfo);
+  </script>
+  <script src="/js/pedido-form.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,67 @@
+@model List<Pedido>
+@{
+    ViewData["Title"] = "Pedidos";
+    var filtro = ViewBag.Filtro as string ?? "abertos";
+    var busca = ViewBag.Busca as string;
+
+    var abas = new (string Valor, string Nome)[]
+    {
+        ("abertos", "Em aberto"),
+        ("atrasados", "Atrasados"),
+        (nameof(StatusPedido.Orcamento), StatusPedido.Orcamento.Nome()),
+        (nameof(StatusPedido.ElaboracaoArte), "Arte"),
+        (nameof(StatusPedido.EmProducao), StatusPedido.EmProducao.Nome()),
+        (nameof(StatusPedido.Pronto), StatusPedido.Pronto.Nome()),
+        (nameof(StatusPedido.Entregue), StatusPedido.Entregue.Nome()),
+        ("areceber", "A receber"),
+        (nameof(StatusPedido.Cancelado), StatusPedido.Cancelado.Nome()),
+        ("todos", "Todos")
+    };
+    var totalLista = Model.Where(p => p.Status != StatusPedido.Cancelado).Sum(p => p.ValorTotal);
+    var faltaLista = Model.Where(p => p.Status != StatusPedido.Cancelado).Sum(p => p.ValorRestante);
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Andamento</p>
+    <h1 class="page-title">Pedidos <span class="count">@Model.Count</span></h1>
+  </div>
+  <div class="head-acoes">
+    <a class="btn btn-primaria" asp-action="Novo"><i class="bi bi-plus-lg me-1"></i> Novo pedido</a>
+    <form method="get" class="search-bar">
+      <input type="hidden" name="filtro" value="@filtro">
+      <i class="bi bi-search"></i>
+      <input type="search" name="busca" value="@busca" class="form-control" placeholder="Cliente, produto ou personalização...">
+      <button type="submit" class="btn btn-ink">Buscar</button>
+      @if (!string.IsNullOrWhiteSpace(busca))
+      {
+        <a asp-action="Index" asp-route-filtro="@filtro" class="btn btn-link">Limpar</a>
+      }
+    </form>
+  </div>
+</div>
+
+<nav class="filtro-tabs mb-4" aria-label="Filtrar pedidos">
+  @foreach (var aba in abas)
+  {
+    <a class="@(aba.Valor == filtro ? "active" : "")" asp-action="Index" asp-route-filtro="@aba.Valor" asp-route-busca="@busca">@aba.Nome</a>
+  }
+</nav>
+
+@if (Model.Count == 0)
+{
+  <div class="empty-state">
+    <i class="bi bi-bag"></i>
+    <p>Nenhum pedido encontrado aqui.</p>
+    <a class="btn btn-primaria" asp-action="Novo">Registrar pedido</a>
+  </div>
+}
+else
+{
+  <partial name="_TabelaPedidos" model="Model" />
+  <div class="tabela-rodape">
+    <span>@Model.Count pedido(s)</span>
+    <span>Total: <strong>@totalLista.ToString("C")</strong></span>
+    <span>Falta receber: <strong class="@(faltaLista > 0 ? "falta-pagar" : "")">@faltaLista.ToString("C")</strong></span>
+  </div>
+}

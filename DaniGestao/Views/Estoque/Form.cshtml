@@ -1,0 +1,167 @@
+@model Material
+@{
+    var editando = Model.Id > 0;
+    ViewData["Title"] = editando ? "Editar material" : "Novo material";
+    var acao = editando ? "Editar" : "Novo";
+    var categorias = ViewBag.Categorias as List<string> ?? new List<string>();
+    var porTotal = Model.ModoPreco == "total";
+    var ptBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    string Qtd(double q) => q.ToString("0.###", ptBR);
+    var totalInicial = Model.ValorTotalInformado ?? Model.ValorTotal;
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow"><a asp-action="Index">Estoque</a></p>
+    <h1 class="page-title">@(editando ? "Editar" : "Novo") <em>material</em></h1>
+  </div>
+</div>
+
+<form asp-action="@acao" asp-route-id="@(editando ? Model.Id.ToString() : null)" method="post" class="paper-card form-papel" id="formMaterial" novalidate>
+  <div asp-validation-summary="ModelOnly" class="alert alert-papel alert-erro"></div>
+
+  <div class="row g-3">
+    <div class="col-md-6">
+      <label asp-for="Nome" class="form-label"></label>
+      <input asp-for="Nome" class="form-control" placeholder="Ex.: Papelão para capas 1,9 mm" autofocus>
+      <span asp-validation-for="Nome" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+      <label asp-for="Categoria" class="form-label"></label>
+      <input asp-for="Categoria" class="form-control" list="categoriasSugeridas" placeholder="Papelão, Papel, Ilhós...">
+      <datalist id="categoriasSugeridas">
+        @foreach (var c in categorias) { <option value="@c"></option> }
+      </datalist>
+      <span asp-validation-for="Categoria" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+      <label asp-for="TipoMedida" class="form-label"></label>
+      <select asp-for="TipoMedida" asp-items="Html.GetEnumSelectList<TipoMedida>()" class="form-select" id="campoMedida"></select>
+    </div>
+
+    <div class="col-6 col-md-3">
+      <label asp-for="QuantidadeAtual" class="form-label"></label>
+      <div class="input-group">
+        <input name="QuantidadeAtual" id="campoQuantidade" value="@Qtd(Model.QuantidadeAtual)" class="form-control text-end" type="text" inputmode="decimal" data-decimal>
+        <span class="input-group-text" data-sigla>@Model.Sigla</span>
+      </div>
+      <span asp-validation-for="QuantidadeAtual" class="text-danger small"></span>
+    </div>
+    <div class="col-6 col-md-3">
+      <label asp-for="QuantidadeMinima" class="form-label"></label>
+      <div class="input-group">
+        <input name="QuantidadeMinima" value="@Qtd(Model.QuantidadeMinima)" class="form-control text-end" type="text" inputmode="decimal" data-decimal>
+        <span class="input-group-text" data-sigla>@Model.Sigla</span>
+      </div>
+      <span asp-validation-for="QuantidadeMinima" class="text-danger small"></span>
+    </div>
+  </div>
+
+  <!-- Preço: informar pelo valor unitário OU pelo valor total -->
+  <div class="preco-box mt-4">
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+      <span class="form-label mb-0">Como quer informar o preço?</span>
+      <div class="opcoes-entrega">
+        <input type="radio" class="btn-check" name="ModoPreco" id="modoUnitario" value="unitario" checked="@(!porTotal)" data-modo-preco>
+        <label class="btn btn-opcao btn-sm" for="modoUnitario"><i class="bi bi-tag me-1"></i> Pelo valor unitário</label>
+        <input type="radio" class="btn-check" name="ModoPreco" id="modoTotal" value="total" checked="@porTotal" data-modo-preco>
+        <label class="btn btn-opcao btn-sm" for="modoTotal"><i class="bi bi-receipt me-1"></i> Pelo valor total</label>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-6 col-md-3">
+        <label class="form-label" for="campoValorUnitario">Valor por <span data-sigla>@Model.Sigla</span> (R$)</label>
+        <input asp-for="ValorUnitario" id="campoValorUnitario" class="form-control text-end" type="text" inputmode="decimal" placeholder="0,00" data-dinheiro>
+        <span asp-validation-for="ValorUnitario" class="text-danger small"></span>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label" for="campoValorTotal">Valor total (R$)</label>
+        <input name="ValorTotalInformado" id="campoValorTotal" value="@totalInicial.ToString("0.00", ptBR)" class="form-control text-end" type="text" inputmode="decimal" placeholder="0,00" data-dinheiro>
+        <span asp-validation-for="ValorTotalInformado" class="text-danger small"></span>
+      </div>
+      <div class="col-md-6 d-flex align-items-end">
+        <small class="text-muted-ink" id="explicaPreco"></small>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mt-1">
+    <div class="col-12">
+      <label asp-for="Observacoes" class="form-label"></label> <small class="text-muted-ink">(fornecedor, cor, onde comprar...)</small>
+      <input asp-for="Observacoes" class="form-control">
+      <span asp-validation-for="Observacoes" class="text-danger small"></span>
+    </div>
+  </div>
+
+  <p class="text-muted-ink small mt-3 mb-0"><i class="bi bi-info-circle"></i> Quando a quantidade chegar na mínima, o material aparece no painel como <strong>"comprar"</strong>. Quando chegar a <strong>0</strong>, aparece como <strong>"esgotado"</strong>. Peso e metragem aceitam casas decimais (ex.: 1,5 m ou 0,25 kg).</p>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primaria"><i class="bi bi-check-lg me-1"></i> Salvar</button>
+    <a class="btn btn-link" asp-action="Index">Cancelar</a>
+  </div>
+</form>
+
+@if (editando)
+{
+  <form asp-action="Excluir" asp-route-id="@Model.Id" method="post" class="mt-3"
+        onsubmit="return confirm('Excluir este material do estoque?');">
+    <button type="submit" class="btn btn-link text-danger p-0 small"><i class="bi bi-trash"></i> Excluir material</button>
+  </form>
+}
+
+@section Scripts {
+  <script>
+    // Preço do material: o campo escolhido é digitado e o outro é calculado sozinho.
+    (() => {
+      const qtd = document.getElementById("campoQuantidade");
+      const unit = document.getElementById("campoValorUnitario");
+      const total = document.getElementById("campoValorTotal");
+      const medida = document.getElementById("campoMedida");
+      const explica = document.getElementById("explicaPreco");
+      const siglas = { "0": "un", "1": "kg", "2": "m" };
+
+      const numero = (t) => {
+        let v = (t || "").replace(/\s|R\$/g, "");
+        if (v.includes(",")) v = v.replace(/\./g, "").replace(",", ".");
+        return parseFloat(v) || 0;
+      };
+      const formatar = (v, casas) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: casas });
+      const modo = () => document.querySelector("[data-modo-preco]:checked").value;
+
+      const recalcular = () => {
+        const q = numero(qtd.value);
+        const sigla = siglas[medida.value] || "un";
+        if (modo() === "unitario") {
+          total.value = formatar(q * numero(unit.value), 2);
+          explica.textContent = `Valor total = ${formatar(q, 3)} ${sigla} × valor por ${sigla}.`;
+        } else {
+          unit.value = q > 0 ? formatar(numero(total.value) / q, 4) : "0,00";
+          explica.textContent = q > 0
+            ? `Valor por ${sigla} = valor total ÷ ${formatar(q, 3)} ${sigla}.`
+            : "Informe a quantidade para calcular o valor por unidade.";
+        }
+      };
+
+      const aplicarModo = () => {
+        const porTotal = modo() === "total";
+        unit.readOnly = porTotal;
+        total.readOnly = !porTotal;
+        unit.classList.toggle("campo-calculado", porTotal);
+        total.classList.toggle("campo-calculado", !porTotal);
+        recalcular();
+      };
+
+      const trocarSigla = () => {
+        const sigla = siglas[medida.value] || "un";
+        document.querySelectorAll("[data-sigla]").forEach((el) => (el.textContent = sigla));
+        recalcular();
+      };
+
+      document.querySelectorAll("[data-modo-preco]").forEach((r) => r.addEventListener("change", aplicarModo));
+      [qtd, unit, total].forEach((c) => c.addEventListener("input", recalcular));
+      medida.addEventListener("change", trocarSigla);
+      aplicarModo();
+    })();
+  </script>
+}

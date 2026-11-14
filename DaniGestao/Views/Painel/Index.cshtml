@@ -1,0 +1,184 @@
+@model PainelViewModel
+@{
+    ViewData["Title"] = "Painel";
+    var hora = DateTime.Now.Hour;
+    var saudacao = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
+    ViewData["Compacta"] = true; // tabelas de pedidos mais enxutas no painel
+}
+
+<div class="page-head">
+  <div>
+    <p class="handwritten mb-1">@DateTime.Today.ToString("dddd, dd 'de' MMMM")</p>
+    <h1 class="page-title">@saudacao, <em>@Model.NomeUsuario</em>!</h1>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-ink" asp-controller="Clientes" asp-action="Novo"><i class="bi bi-person-plus me-1"></i> Novo cliente</a>
+    <a class="btn btn-primaria" asp-controller="Pedidos" asp-action="Novo"><i class="bi bi-plus-lg me-1"></i> Novo pedido</a>
+  </div>
+</div>
+
+<!-- Números -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl">
+    <a class="stat-card" asp-controller="Pedidos" asp-action="Index" asp-route-filtro="Orcamento" style="--c: #FBEFCB">
+      <span class="stat-label"><i class="bi bi-chat-dots"></i> Orçamentos</span>
+      <strong>@Model.QuantidadePorStatus.GetValueOrDefault(StatusPedido.Orcamento)</strong>
+    </a>
+  </div>
+  <div class="col-6 col-xl">
+    <a class="stat-card" asp-controller="Pedidos" asp-action="Index" asp-route-filtro="ElaboracaoArte" style="--c: #FBE3EE">
+      <span class="stat-label"><i class="bi bi-palette"></i> Arte</span>
+      <strong>@Model.QuantidadePorStatus.GetValueOrDefault(StatusPedido.ElaboracaoArte)</strong>
+    </a>
+  </div>
+  <div class="col-6 col-xl">
+    <a class="stat-card" asp-controller="Pedidos" asp-action="Index" asp-route-filtro="EmProducao" style="--c: var(--lilas-claro)">
+      <span class="stat-label"><i class="bi bi-scissors"></i> Em produção</span>
+      <strong>@Model.QuantidadePorStatus.GetValueOrDefault(StatusPedido.EmProducao)</strong>
+    </a>
+  </div>
+  <div class="col-6 col-xl">
+    <a class="stat-card" asp-controller="Pedidos" asp-action="Index" asp-route-filtro="Pronto" style="--c: #DCE6DA">
+      <span class="stat-label"><i class="bi bi-gift"></i> Prontos</span>
+      <strong>@Model.QuantidadePorStatus.GetValueOrDefault(StatusPedido.Pronto)</strong>
+    </a>
+  </div>
+  <div class="col-6 col-xl">
+    <a class="stat-card" asp-controller="Pedidos" asp-action="Index" asp-route-filtro="atrasados" style="--c: @(Model.Atrasados.Count > 0 ? "#F9DEDC" : "#fff")">
+      <span class="stat-label"><i class="bi bi-alarm"></i> Atrasados</span>
+      <strong>@Model.Atrasados.Count</strong>
+    </a>
+  </div>
+  <div class="col-12 col-xl">
+    <a class="stat-card" asp-controller="Pedidos" asp-action="Index" asp-route-filtro="areceber" style="--c: #fff">
+      <span class="stat-label"><i class="bi bi-wallet2"></i> A receber</span>
+      <strong class="stat-money">@Model.ValorAReceber.ToString("C")</strong>
+    </a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-xxl-8">
+
+    @if (Model.Atrasados.Count > 0)
+    {
+      <section class="mb-4">
+        <h2 class="block-title text-atraso"><i class="bi bi-alarm"></i> Atrasados <span class="count">@Model.Atrasados.Count</span></h2>
+        <partial name="_TabelaPedidos" model="Model.Atrasados" />
+      </section>
+    }
+
+    <section class="mb-4">
+      <h2 class="block-title"><i class="bi bi-gift"></i> Prontos — avisar / entregar <span class="count">@Model.Prontos.Count</span></h2>
+      @if (Model.Prontos.Count == 0)
+      {
+        <p class="empty-line">Nenhum pedido pronto esperando entrega.</p>
+      }
+      else
+      {
+        <partial name="_TabelaPedidos" model="Model.Prontos" />
+      }
+    </section>
+
+    <section class="mb-4">
+      <h2 class="block-title"><i class="bi bi-palette"></i> Elaboração de arte <span class="count">@Model.EmArte.Count</span></h2>
+      @if (Model.EmArte.Count == 0)
+      {
+        <p class="empty-line">Nenhuma arte em andamento.</p>
+      }
+      else
+      {
+        <partial name="_TabelaPedidos" model="Model.EmArte" />
+      }
+    </section>
+
+    <section class="mb-4">
+      <h2 class="block-title"><i class="bi bi-scissors"></i> Em produção <span class="count">@Model.EmProducao.Count</span></h2>
+      @if (Model.EmProducao.Count == 0)
+      {
+        <p class="empty-line">Nada em produção no momento.</p>
+      }
+      else
+      {
+        <partial name="_TabelaPedidos" model="Model.EmProducao" />
+      }
+    </section>
+
+    <section class="mb-4">
+      <h2 class="block-title"><i class="bi bi-hourglass-split"></i> Orçamentos — aguardando confirmação/pagamento <span class="count">@Model.AguardandoPagamento.Count</span></h2>
+      @if (Model.AguardandoPagamento.Count == 0)
+      {
+        <p class="empty-line">Nenhum orçamento em aberto.</p>
+      }
+      else
+      {
+        <partial name="_TabelaPedidos" model="Model.AguardandoPagamento" />
+      }
+    </section>
+  </div>
+
+  <div class="col-xxl-4">
+    <div class="row g-4">
+      <div class="col-lg-6 col-xxl-12">
+        <section class="paper-card h-100">
+          <h2 class="block-title"><i class="bi bi-wallet2"></i> A receber <span class="count">@Model.AReceber.Count</span></h2>
+          @if (Model.AReceber.Count == 0)
+          {
+            <p class="text-muted-ink mb-0"><i class="bi bi-check2-circle text-success"></i> Nada pendente. Tudo recebido!</p>
+          }
+          else
+          {
+            <ul class="lista-simples">
+              @foreach (var p in Model.AReceber.OrderBy(p => p.DataEntrega))
+              {
+                <li>
+                  <a asp-controller="Pedidos" asp-action="Detalhes" asp-route-id="@p.Id">
+                    <span>@p.Cliente?.Nome <small>#@p.Id · @p.Status.Nome() · @p.CondicaoPagamento.Nome()</small></span>
+                    <strong class="falta-pagar">@p.ValorRestante.ToString("C")</strong>
+                  </a>
+                </li>
+              }
+            </ul>
+            <div class="total-linha"><span>Total</span><strong>@Model.ValorAReceber.ToString("C")</strong></div>
+          }
+        </section>
+      </div>
+
+      <div class="col-lg-6 col-xxl-12">
+        <section class="paper-card h-100">
+          <h2 class="block-title"><i class="bi bi-cart"></i> Comprar material <span class="count">@Model.MateriaisEmFalta.Count</span></h2>
+          @if (Model.MateriaisEmFalta.Count == 0)
+          {
+            <p class="text-muted-ink mb-0"><i class="bi bi-check2-circle text-success"></i> Estoque em dia!</p>
+          }
+          else
+          {
+            <ul class="lista-simples">
+              @foreach (var m in Model.MateriaisEmFalta)
+              {
+                <li>
+                  <a asp-controller="Estoque" asp-action="Editar" asp-route-id="@m.Id">
+                    <span>@m.Nome @if (m.Esgotado) { <span class="mini-badge mini-badge-esgotado">esgotado</span> }</span>
+                    <small class="falta-pagar text-nowrap">@m.QuantidadeTexto / mín. @m.MinimaTexto</small>
+                  </a>
+                </li>
+              }
+            </ul>
+            <a class="link-arrow small" asp-controller="Estoque" asp-action="Index" asp-route-emFalta="true">Ver no estoque</a>
+          }
+        </section>
+      </div>
+
+      <div class="col-12">
+        <section class="paper-card">
+          <h2 class="block-title"><i class="bi bi-graph-up"></i> Este mês</h2>
+          <ul class="resumo-list">
+            <li><span>Vendido (pedidos confirmados)</span><strong>@Model.VendidoMes.ToString("C")</strong></li>
+            <li><span>Recebido</span><strong>@Model.RecebidoMes.ToString("C")</strong></li>
+            <li><span>Clientes cadastrados</span><strong>@Model.TotalClientes</strong></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>

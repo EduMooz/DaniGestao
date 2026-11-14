@@ -1,0 +1,294 @@
+@model Pedido
+@{
+    ViewData["Title"] = $"Pedido #{Model.Id}";
+    var proximo = Model.Status.Proximo();
+    var whats = WhatsApp.Link(Model.Cliente?.Telefone, WhatsApp.MensagemPedido(Model));
+    var etapaAtual = Array.IndexOf(EnumExtensions.Fluxo, Model.Status);
+    var bloqueado = Model.Status == StatusPedido.Orcamento && !Model.PodeIniciarProducao;
+
+    // Valor sugerido no campo de pagamento: o que falta para liberar a produção ou o restante
+    var sugestao = Model.FaltaParaProduzir > 0 ? Model.FaltaParaProduzir : Model.ValorRestante;
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow"><a asp-action="Index">Pedidos</a> / #@Model.Id</p>
+    <h1 class="page-title">@Model.Cliente?.Nome <small class="text-muted-ink">· @Model.Resumo</small></h1>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    @if (whats is not null && Model.Status != StatusPedido.Cancelado)
+    {
+      <a class="btn btn-outline-ink" href="@whats" target="_blank" rel="noopener" title="Abre o WhatsApp com uma mensagem pronta para esta etapa"><i class="bi bi-whatsapp me-1"></i> Mandar mensagem</a>
+    }
+    <a class="btn btn-outline-ink" asp-action="Editar" asp-route-id="@Model.Id"><i class="bi bi-pencil me-1"></i> Editar</a>
+    @if (proximo is not null)
+    {
+      <form asp-action="AvancarStatus" asp-route-id="@Model.Id" method="post">
+        <button type="submit" class="btn @(bloqueado ? "btn-outline-ink" : "btn-primaria")">
+          @if (bloqueado) { <i class="bi bi-lock me-1"></i> } else { <i class="bi bi-arrow-right-circle me-1"></i> }
+          Passar para: @proximo.Value.Nome()
+        </button>
+      </form>
+    }
+  </div>
+</div>
+
+<!-- Linha do tempo -->
+@if (Model.Status == StatusPedido.Cancelado)
+{
+  <div class="alert alert-papel alert-erro"><i class="bi bi-x-circle me-2"></i> Este pedido foi cancelado.</div>
+}
+else
+{
+  <ol class="timeline mb-4">
+    @for (var i = 0; i < EnumExtensions.Fluxo.Length; i++)
+    {
+      var etapa = EnumExtensions.Fluxo[i];
+      var classe = i < etapaAtual ? "done" : i == etapaAtual ? "current" : "";
+      <li class="@classe"><span class="dot"><i class="bi @etapa.Icone()"></i></span>@etapa.Nome()</li>
+    }
+  </ol>
+  @if (bloqueado)
+  {
+    <div class="alert alert-papel alert-aviso">
+      <i class="bi bi-lock-fill me-2"></i>
+      <strong>Início bloqueado:</strong> pela condição <strong>@Model.CondicaoPagamento.Nome()</strong>,
+      falta receber <strong>@Model.FaltaParaProduzir.ToString("C")</strong> para começar a arte. Registre o pagamento ao lado.
+    </div>
+  }
+}
+
+<div class="row g-4">
+  <div class="col-xl-8">
+
+    <!-- Itens -->
+    <section class="paper-card mb-4">
+      <h2 class="block-title"><i class="bi bi-bag"></i> Itens <span class="count">@Model.Itens.Count</span></h2>
+      <div class="table-responsive">
+        <table class="table table-papel align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th class="text-center">Qtd.</th>
+              <th>Personalização</th>
+              <th class="text-end">Preço unit.</th>
+              <th class="text-end">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach (var item in Model.Itens)
+            {
+              <tr>
+                <td class="fw-bold">@item.Produto</td>
+                <td class="text-center">@item.Quantidade</td>
+                <td class="pre-line">@item.Personalizacao</td>
+                <td class="text-end text-nowrap">@item.PrecoUnitario.ToString("C")</td>
+                <td class="text-end text-nowrap fw-bold">@item.Subtotal.ToString("C")</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="4" class="text-end">Total (@Model.QuantidadeItens unidades)</td>
+              <td class="text-end text-nowrap total-pedido">@Model.ValorTotal.ToString("C")</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- Materiais utilizados -->
+    <section class="paper-card mb-4">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h2 class="block-title mb-0"><i class="bi bi-box-seam"></i> Materiais utilizados <span class="count">@Model.Materiais.Count</span></h2>
+        @if (Model.Materiais.Count > 0)
+        {
+          if (Model.EstoqueBaixado)
+          {
+            <span class="selo-estoque baixado"><i class="bi bi-check2-circle"></i> Baixado do estoque</span>
+          }
+          else
+          {
+            <span class="selo-estoque pendente"><i class="bi bi-hourglass-split"></i> Será baixado ao entrar "Em produção"</span>
+          }
+        }
+      </div>
+      @if (Model.Materiais.Count == 0)
+      {
+        <p class="empty-line">Nenhum material informado. <a asp-action="Editar" asp-route-id="@Model.Id">Adicionar materiais</a></p>
+      }
+      else
+      {
+        var custoMateriais = Model.Materiais.Sum(pm => pm.Material is null ? 0 : Math.Round((decimal)pm.Quantidade * pm.Material.ValorUnitario, 2));
+        <div class="table-responsive">
+          <table class="table table-papel align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Material</th>
+                <th class="text-center">Quantidade</th>
+                <th class="text-center">No estoque agora</th>
+                <th class="text-end">Custo estimado</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (var pm in Model.Materiais.OrderBy(pm => pm.Material?.Nome))
+              {
+                var m = pm.Material;
+                <tr>
+                  <td class="fw-bold">
+                    @if (m is not null)
+                    {
+                      <a asp-controller="Estoque" asp-action="Editar" asp-route-id="@m.Id">@m.Nome</a>
+                    }
+                  </td>
+                  <td class="text-center text-nowrap">@m?.TipoMedida.Formatar(pm.Quantidade)</td>
+                  <td class="text-center text-nowrap @(m is not null && m.EmFalta ? "falta-pagar" : "text-muted-ink")">@m?.QuantidadeTexto</td>
+                  <td class="text-end text-nowrap">@(m is null ? "—" : Math.Round((decimal)pm.Quantidade * m.ValorUnitario, 2).ToString("C"))</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="3" class="text-end">Custo estimado dos materiais</td>
+                <td class="text-end text-nowrap fw-bold">@custoMateriais.ToString("C")</td>
+              </tr>
+              @if (Model.ValorTotal > 0)
+              {
+                <tr>
+                  <td colspan="3" class="text-end text-muted-ink">Sobra (total do pedido − materiais)</td>
+                  <td class="text-end text-nowrap fw-bold">@((Model.ValorTotal - custoMateriais).ToString("C"))</td>
+                </tr>
+              }
+            </tfoot>
+          </table>
+        </div>
+      }
+    </section>
+
+    <!-- Dados -->
+    <section class="paper-card">
+      <h2 class="block-title"><i class="bi bi-card-text"></i> Dados do pedido</h2>
+      <dl class="dados-list">
+        <dt>Cliente</dt>
+        <dd>
+          @if (Model.Cliente is not null)
+          {
+            <a asp-controller="Clientes" asp-action="Detalhes" asp-route-id="@Model.ClienteId" class="fw-bold">@Model.Cliente.Nome</a>
+            <span class="text-muted-ink ms-2">@Model.Cliente.Telefone</span>
+            @if (Model.Cliente.Recorrente) { <span class="mini-badge">recorrente</span> }
+          }
+        </dd>
+        <dt>Status</dt>
+        <dd><partial name="_StatusBadge" model="Model.Status" /></dd>
+        <dt>Data do pedido</dt>
+        <dd>@Model.DataPedido.ToString("dd/MM/yyyy")</dd>
+        <dt>Prazo de entrega</dt>
+        <dd class="@(Model.Atrasado ? "text-atraso fw-bold" : "")">
+          @Model.DataEntrega.ToString("dddd, dd/MM/yyyy")
+          @if (Model.Atrasado) { <span>(atrasado)</span> }
+        </dd>
+        <dt>@Model.FormaEntrega.Nome()</dt>
+        <dd>
+          @if (Model.FormaEntrega == FormaEntrega.Entrega)
+          {
+            <i class="bi bi-truck me-1"></i>@(Model.EnderecoFinal ?? "(sem endereço)")
+          }
+          else
+          {
+            <i class="bi bi-shop me-1"></i><text>Cliente retira no atelier</text>
+          }
+        </dd>
+        @if (!string.IsNullOrWhiteSpace(Model.Observacoes))
+        {
+          <dt>Observações</dt>
+          <dd class="pre-line">@Model.Observacoes</dd>
+        }
+      </dl>
+    </section>
+  </div>
+
+  <div class="col-xl-4">
+    <!-- Pagamento -->
+    <section class="paper-card mb-4">
+      <h2 class="block-title"><i class="bi bi-cash-coin"></i> Pagamento</h2>
+      <p class="mb-2"><span class="mini-badge ms-0">@Model.CondicaoPagamento.Nome()</span> <small class="text-muted-ink">@Model.CondicaoPagamento.Descricao()</small></p>
+
+      <ul class="resumo-list">
+        <li><span>Total</span><strong>@Model.ValorTotal.ToString("C")</strong></li>
+        @if (Model.CondicaoPagamento == CondicaoPagamento.Metade)
+        {
+          <li><span>Entrada (50%)</span><strong>@Model.EntradaNecessaria.ToString("C")</strong></li>
+        }
+        <li><span>Já pago</span><strong class="text-success">@Model.ValorPago.ToString("C")</strong></li>
+        <li><span>Falta</span><strong class="@(Model.ValorRestante > 0 ? "falta-pagar" : "text-success")">@Model.ValorRestante.ToString("C")</strong></li>
+      </ul>
+
+      @if (Model.Pagamentos.Count > 0)
+      {
+        <h3 class="mini-title mt-3">Recebimentos</h3>
+        <ul class="lista-pagamentos">
+          @foreach (var pg in Model.Pagamentos)
+          {
+            <li>
+              <span>
+                <strong>@pg.Valor.ToString("C")</strong> · @pg.Forma.Nome()
+                <small class="d-block text-muted-ink">@pg.Data.ToString("dd/MM/yyyy")@(string.IsNullOrWhiteSpace(pg.Observacao) ? "" : " — " + pg.Observacao)</small>
+              </span>
+              <form asp-action="ExcluirPagamento" asp-route-id="@Model.Id" asp-route-pagamentoId="@pg.Id" method="post"
+                    onsubmit="return confirm('Remover este pagamento?');">
+                <button type="submit" class="btn btn-link text-danger p-0" title="Remover pagamento"><i class="bi bi-x-lg"></i></button>
+              </form>
+            </li>
+          }
+        </ul>
+      }
+
+      @if (Model.ValorRestante > 0 && Model.Status != StatusPedido.Cancelado)
+      {
+        <form asp-action="RegistrarPagamento" asp-route-id="@Model.Id" method="post" class="registrar-pagamento mt-3">
+          <h3 class="mini-title">Registrar recebimento</h3>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label small" for="valorPg">Valor (R$)</label>
+              <input type="text" inputmode="decimal" id="valorPg" name="valor" class="form-control text-end" value="@sugestao.ToString("0.00")" data-dinheiro>
+            </div>
+            <div class="col-6">
+              <label class="form-label small" for="formaPg">Forma</label>
+              <select id="formaPg" name="forma" class="form-select">
+                @foreach (var f in Enum.GetValues<FormaPagamento>())
+                {
+                  <option value="@f">@f.Nome()</option>
+                }
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label small" for="dataPg">Data</label>
+              <input type="date" id="dataPg" name="data" class="form-control" value="@DateTime.Today.ToString("yyyy-MM-dd")">
+            </div>
+            <div class="col-6">
+              <label class="form-label small" for="obsPg">Observação</label>
+              <input type="text" id="obsPg" name="observacao" class="form-control" placeholder="Ex.: entrada" maxlength="150">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primaria w-100 mt-3"><i class="bi bi-plus-circle me-1"></i> Registrar pagamento</button>
+        </form>
+      }
+    </section>
+
+    <!-- Outras ações -->
+    <section class="paper-card">
+      <h2 class="block-title"><i class="bi bi-three-dots"></i> Outras ações</h2>
+      <div class="d-grid gap-2">
+        @if (Model.EmAberto)
+        {
+          <form asp-action="Cancelar" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Cancelar este pedido?');">
+            <button type="submit" class="btn btn-outline-ink w-100"><i class="bi bi-x-circle me-1"></i> Cancelar pedido</button>
+          </form>
+        }
+        <form asp-action="Excluir" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Excluir este pedido de vez (com itens e pagamentos)? Esta ação não pode ser desfeita.');">
+          <button type="submit" class="btn btn-link text-danger w-100 small"><i class="bi bi-trash"></i> Excluir pedido</button>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>

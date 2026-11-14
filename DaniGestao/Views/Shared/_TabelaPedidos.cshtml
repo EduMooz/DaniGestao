@@ -1,0 +1,90 @@
+@model List<Pedido>
+@{
+    // ViewData["Compacta"] = true esconde algumas colunas (usado no Painel)
+    var compacta = ViewData["Compacta"] as bool? ?? false;
+    // ViewData["SemCliente"] = true esconde a coluna Cliente (usado na tela do próprio cliente)
+    var semCliente = ViewData["SemCliente"] as bool? ?? false;
+    var voltar = Context.Request.Path + Context.Request.QueryString;
+
+    string Prazo(Pedido p)
+    {
+        if (!p.EmAberto) return p.DataEntrega.ToString("dd/MM/yyyy");
+        if (p.Atrasado) return p.DiasParaEntrega == -1 ? "atrasado 1 dia" : $"atrasado {-p.DiasParaEntrega} dias";
+        if (p.DiasParaEntrega == 0) return "hoje";
+        if (p.DiasParaEntrega == 1) return "amanhã";
+        return $"em {p.DiasParaEntrega} dias";
+    }
+}
+<div class="paper-card p-0 overflow-hidden">
+  <div class="table-responsive">
+    <table class="table table-papel table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>#</th>
+          @if (!semCliente) { <th>Cliente</th> }
+          <th>Itens</th>
+          <th>Prazo</th>
+          @if (!compacta) { <th>Entrega</th> }
+          <th>Status</th>
+          <th>Pagamento</th>
+          @if (!compacta) { <th class="text-end">Total</th> }
+          <th class="text-end"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @foreach (var p in Model)
+        {
+          var proximo = p.Status.Proximo();
+          var whats = WhatsApp.Link(p.Cliente?.Telefone, WhatsApp.MensagemPedido(p));
+          var bloqueado = p.Status == StatusPedido.Orcamento && !p.PodeIniciarProducao;
+          <tr class="@(p.Atrasado ? "linha-atraso" : "") @(p.Status == StatusPedido.Cancelado ? "linha-cancelada" : "")">
+            <td class="text-muted-ink">
+              <a asp-controller="Pedidos" asp-action="Detalhes" asp-route-id="@p.Id" class="text-decoration-none">@p.Id</a>
+            </td>
+            @if (!semCliente)
+            {
+              <td class="text-nowrap">
+                <a asp-controller="Pedidos" asp-action="Detalhes" asp-route-id="@p.Id" class="fw-bold text-decoration-none">@p.Cliente?.Nome</a>
+              </td>
+            }
+            <td class="col-itens">
+              <span title="@(string.Join(" | ", p.Itens.Select(i => $"{i.Quantidade}× {i.Produto}")))">@p.Resumo</span>
+              @if (p.QuantidadeItens > 1) { <small class="text-muted-ink d-block">@p.QuantidadeItens unidades</small> }
+            </td>
+            <td class="text-nowrap @(p.Atrasado ? "text-atraso fw-bold" : "")">
+              @p.DataEntrega.ToString("dd/MM")
+              <small class="d-block @(p.Atrasado ? "" : "text-muted-ink")">@Prazo(p)</small>
+            </td>
+            @if (!compacta)
+            {
+              <td class="text-nowrap"><i class="bi @p.FormaEntrega.Icone()"></i> @p.FormaEntrega.Nome()</td>
+            }
+            <td><partial name="_StatusBadge" model="p.Status" /></td>
+            <td><partial name="_PagamentoBadge" model="p" /></td>
+            @if (!compacta)
+            {
+              <td class="text-end text-nowrap fw-bold">@p.ValorTotal.ToString("C")</td>
+            }
+            <td class="text-end text-nowrap">
+              @if (whats is not null && p.Status != StatusPedido.Cancelado)
+              {
+                <a class="btn btn-icon-round btn-sm" href="@whats" target="_blank" rel="noopener" title="Mandar mensagem pronta no WhatsApp"><i class="bi bi-whatsapp"></i></a>
+              }
+              @if (proximo is not null)
+              {
+                <form asp-controller="Pedidos" asp-action="AvancarStatus" asp-route-id="@p.Id" method="post" class="d-inline">
+                  <input type="hidden" name="returnUrl" value="@voltar">
+                  <button type="submit" class="btn btn-sm @(bloqueado ? "btn-outline-ink" : "btn-ink")"
+                          title="@(bloqueado ? "Falta receber o pagamento para iniciar" : "Passar para " + proximo.Value.Nome())">
+                    @if (bloqueado) { <i class="bi bi-lock me-1"></i> } else { <i class="bi bi-arrow-right-circle me-1"></i> }
+                    @proximo.Value.Nome()
+                  </button>
+                </form>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

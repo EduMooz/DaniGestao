@@ -1,0 +1,101 @@
+@model List<Cliente>
+@{
+    ViewData["Title"] = "Clientes";
+    var busca = ViewBag.Busca as string;
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Cadastro</p>
+    <h1 class="page-title">Clientes <span class="count">@Model.Count</span></h1>
+  </div>
+  <a class="btn btn-primaria" asp-action="Novo"><i class="bi bi-person-plus me-1"></i> Novo cliente</a>
+</div>
+
+<form method="get" class="search-bar mb-4">
+  <i class="bi bi-search"></i>
+  <input type="search" name="busca" value="@busca" class="form-control" placeholder="Buscar por nome, telefone, CPF, endereço ou cidade...">
+  <button type="submit" class="btn btn-ink">Buscar</button>
+  @if (!string.IsNullOrWhiteSpace(busca))
+  {
+    <a asp-action="Index" class="btn btn-link">Limpar</a>
+  }
+</form>
+
+@if (Model.Count == 0)
+{
+  <div class="empty-state">
+    <i class="bi bi-people"></i>
+    @if (string.IsNullOrWhiteSpace(busca))
+    {
+      <p>Nenhum cliente cadastrado ainda.</p>
+      <a class="btn btn-primaria" asp-action="Novo">Cadastrar o primeiro cliente</a>
+    }
+    else
+    {
+      <p>Nenhum cliente encontrado para "@busca".</p>
+    }
+  </div>
+}
+else
+{
+  <div class="paper-card p-0 overflow-hidden">
+    <div class="table-responsive">
+      <table class="table table-papel table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Nome</th>
+            <th>WhatsApp</th>
+            <th>Endereço</th>
+            <th class="text-center">Pedidos</th>
+            <th class="text-end">Total comprado</th>
+            <th class="text-end">Falta receber</th>
+            <th class="text-end"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var c in Model)
+          {
+            var whats = WhatsApp.Link(c.Telefone);
+            var validos = c.Pedidos.Where(p => p.Status != StatusPedido.Cancelado).ToList();
+            var abertos = validos.Count(p => p.EmAberto);
+            var totalComprado = validos.Where(p => p.Status != StatusPedido.Orcamento).Sum(p => p.ValorTotal);
+            var falta = validos.Where(p => p.Status != StatusPedido.Orcamento).Sum(p => p.ValorRestante);
+            <tr>
+              <td>
+                <a class="fw-bold text-decoration-none" asp-action="Detalhes" asp-route-id="@c.Id">@c.Nome</a>
+                @if (c.Recorrente) { <span class="mini-badge" title="Pode pagar depois">recorrente</span> }
+                @if (!string.IsNullOrWhiteSpace(c.Cpf)) { <small class="d-block text-muted-ink">CPF @c.Cpf</small> }
+                @if (c.Aniversario is DateTime niver && niver.Month == DateTime.Today.Month)
+                {
+                  <span class="mini-badge mini-badge-falta" title="Aniversário em @niver.ToString("dd/MM")"><i class="bi bi-cake2"></i> niver @niver.ToString("dd/MM")</span>
+                }
+              </td>
+              <td class="text-nowrap">
+                @if (whats is not null)
+                {
+                  <a href="@whats" target="_blank" rel="noopener" class="text-decoration-none"><i class="bi bi-whatsapp text-success"></i> @c.Telefone</a>
+                }
+                else
+                {
+                  <text>@c.Telefone</text>
+                }
+              </td>
+              <td class="text-muted-ink small">@c.EnderecoCompleto</td>
+              <td class="text-center">
+                @validos.Count
+                @if (abertos > 0) { <small class="text-muted-ink d-block">@abertos em aberto</small> }
+              </td>
+              <td class="text-end text-nowrap">@totalComprado.ToString("C")</td>
+              <td class="text-end text-nowrap @(falta > 0 ? "falta-pagar" : "text-muted-ink")">@(falta > 0 ? falta.ToString("C") : "—")</td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-icon-round btn-sm" asp-controller="Pedidos" asp-action="Novo" asp-route-clienteId="@c.Id" title="Novo pedido para @c.Nome"><i class="bi bi-bag-plus"></i></a>
+                <a class="btn btn-icon-round btn-sm" asp-action="Editar" asp-route-id="@c.Id" title="Editar"><i class="bi bi-pencil"></i></a>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+}

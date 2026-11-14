@@ -1,0 +1,64 @@
+using DaniGestao.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace DaniGestao.Data;
+
+public class PapelariaContext(DbContextOptions<PapelariaContext> options) : DbContext(options)
+{
+    public DbSet<Cliente> Clientes => Set<Cliente>();
+    public DbSet<Pedido> Pedidos => Set<Pedido>();
+    public DbSet<ItemPedido> ItensPedido => Set<ItemPedido>();
+    public DbSet<Pagamento> Pagamentos => Set<Pagamento>();
+    public DbSet<Material> Materiais => Set<Material>();
+    public DbSet<PedidoMaterial> PedidoMateriais => Set<PedidoMaterial>();
+    public DbSet<Usuario> Usuarios => Set<Usuario>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        // Cliente 1 ── N Pedido. Não deixa excluir cliente que tem pedidos.
+        modelBuilder.Entity<Pedido>()
+            .HasOne(p => p.Cliente)
+            .WithMany(c => c.Pedidos)
+            .HasForeignKey(p => p.ClienteId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Pedido 1 ── N ItemPedido. Excluir o pedido exclui os itens.
+        modelBuilder.Entity<ItemPedido>()
+            .HasOne(i => i.Pedido)
+            .WithMany(p => p.Itens)
+            .HasForeignKey(i => i.PedidoId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Pedido 1 ── N Pagamento. Excluir o pedido exclui os pagamentos.
+        modelBuilder.Entity<Pagamento>()
+            .HasOne(p => p.Pedido)
+            .WithMany(p => p.Pagamentos)
+            .HasForeignKey(p => p.PedidoId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Pedido 1 ── N PedidoMaterial N ── 1 Material (materiais usados em cada pedido).
+        // Excluir o pedido apaga a lista; um material que está em pedidos não pode ser excluído.
+        modelBuilder.Entity<PedidoMaterial>().ToTable("PedidoMateriais");
+        modelBuilder.Entity<PedidoMaterial>()
+            .HasOne(pm => pm.Pedido)
+            .WithMany(p => p.Materiais)
+            .HasForeignKey(pm => pm.PedidoId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<PedidoMaterial>()
+            .HasOne(pm => pm.Material)
+            .WithMany()
+            .HasForeignKey(pm => pm.MaterialId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Enums guardados como texto ("EmProducao", "Retirada"...) para ficar legível no banco
+        modelBuilder.Entity<Pedido>().Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<Pedido>().Property(p => p.FormaEntrega).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<Pedido>().Property(p => p.CondicaoPagamento).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<Pagamento>().Property(p => p.Forma).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<Material>().Property(m => m.TipoMedida).HasConversion<string>().HasMaxLength(20);
+
+        modelBuilder.Entity<Pedido>().HasIndex(p => p.DataEntrega);
+        modelBuilder.Entity<Cliente>().HasIndex(c => c.Nome);
+        modelBuilder.Entity<Usuario>().HasIndex(u => u.Login).IsUnique();
+    }
+}

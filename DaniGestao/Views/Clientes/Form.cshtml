@@ -1,0 +1,85 @@
+@model Cliente
+@{
+    var editando = Model.Id > 0;
+    ViewData["Title"] = editando ? "Editar cliente" : "Novo cliente";
+    var acao = editando ? "Editar" : "Novo";
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow"><a asp-action="Index">Clientes</a></p>
+    <h1 class="page-title">@(editando ? "Editar" : "Novo") <em>cliente</em></h1>
+  </div>
+</div>
+
+<form asp-action="@acao" asp-route-id="@(editando ? Model.Id.ToString() : null)" method="post" class="paper-card form-papel form-largura" novalidate>
+  <div asp-validation-summary="ModelOnly" class="alert alert-papel alert-erro"></div>
+
+  <div class="row g-3">
+    <div class="col-md-7">
+      <label asp-for="Nome" class="form-label"></label>
+      <input asp-for="Nome" class="form-control" placeholder="Nome completo" autofocus>
+      <span asp-validation-for="Nome" class="text-danger small"></span>
+    </div>
+    <div class="col-md-5">
+      <label asp-for="Telefone" class="form-label"></label>
+      <input asp-for="Telefone" class="form-control" type="tel" placeholder="(16) 99999-9999" data-mascara="telefone">
+      <span asp-validation-for="Telefone" class="text-danger small"></span>
+    </div>
+    <div class="col-md-5">
+      <label asp-for="Cpf" class="form-label"></label> <small class="text-muted-ink">(opcional)</small>
+      <input asp-for="Cpf" class="form-control" placeholder="000.000.000-00" inputmode="numeric" data-mascara="cpf">
+      <span asp-validation-for="Cpf" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+      <label asp-for="Cep" class="form-label"></label>
+      <input asp-for="Cep" class="form-control" placeholder="00000-000" inputmode="numeric" data-mascara="cep" data-busca-cep>
+      <small class="text-muted-ink d-block" data-cep-status>Preenche o endereço sozinho.</small>
+      <span asp-validation-for="Cep" class="text-danger small"></span>
+    </div>
+    <div class="col-md-4 d-none d-md-block"></div>
+    <div class="col-md-8">
+      <label asp-for="Endereco" class="form-label"></label> <small class="text-muted-ink">(para entregas)</small>
+      <input asp-for="Endereco" class="form-control" placeholder="Rua, número, complemento, bairro" data-cep-endereco>
+      <span asp-validation-for="Endereco" class="text-danger small"></span>
+    </div>
+    <div class="col-md-4">
+      <label asp-for="Cidade" class="form-label"></label>
+      <input asp-for="Cidade" class="form-control" placeholder="Ribeirão Preto" data-cep-cidade>
+      <span asp-validation-for="Cidade" class="text-danger small"></span>
+    </div>
+    <div class="col-md-7">
+      <label asp-for="Email" class="form-label"></label> <small class="text-muted-ink">(opcional)</small>
+      <input asp-for="Email" class="form-control" type="email" placeholder="email@exemplo.com">
+      <span asp-validation-for="Email" class="text-danger small"></span>
+    </div>
+    <div class="col-md-5">
+      <label asp-for="Aniversario" class="form-label"></label> <small class="text-muted-ink">(opcional)</small>
+      <input asp-for="Aniversario" class="form-control">
+      <span asp-validation-for="Aniversario" class="text-danger small"></span>
+    </div>
+    <div class="col-12">
+      <div class="opcao-destaque">
+        <div class="form-check form-switch m-0">
+          <input asp-for="Recorrente" class="form-check-input" role="switch">
+          <label asp-for="Recorrente" class="form-check-label fw-bold"></label>
+        </div>
+        <small class="text-muted-ink">Clientes frequentes de confiança. Só para eles o sistema aceita a condição <strong>"Pagar depois"</strong>; os demais seguem o pagamento antecipado (ou 50% + 50% em pedidos grandes).</small>
+      </div>
+    </div>
+    <div class="col-12">
+      <label asp-for="Observacoes" class="form-label"></label> <small class="text-muted-ink">(preferências, cores favoritas, como prefere receber...)</small>
+      <textarea asp-for="Observacoes" class="form-control" rows="3"></textarea>
+      <span asp-validation-for="Observacoes" class="text-danger small"></span>
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primaria"><i class="bi bi-check-lg me-1"></i> Salvar</button>
+    @if (!editando)
+    {
+      <button type="submit" name="criarPedido" value="true" class="btn btn-outline-ink"><i class="bi bi-bag-plus me-1"></i> Salvar e criar pedido</button>
+    }
+    <a class="btn btn-link" asp-action="@(editando ? "Detalhes" : "Index")" asp-route-id="@(editando ? Model.Id.ToString() : null)">Cancelar</a>
+  </div>
+</form>

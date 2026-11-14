@@ -1,0 +1,148 @@
+@model List<Material>
+@{
+    ViewData["Title"] = "Estoque";
+    var busca = ViewBag.Busca as string;
+    var emFalta = ViewBag.EmFalta as bool? ?? false;
+    var categoria = ViewBag.Categoria as string;
+    var categorias = ViewBag.Categorias as List<string> ?? new List<string>();
+    var totalEmFalta = ViewBag.TotalEmFalta as int? ?? 0;
+    var esgotados = ViewBag.Esgotados as List<string> ?? new List<string>();
+    var valorEstoque = Model.Sum(m => m.ValorTotal);
+    var voltar = Context.Request.Path + Context.Request.QueryString;
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Materiais</p>
+    <h1 class="page-title">Estoque <span class="count">@Model.Count</span></h1>
+  </div>
+  <a class="btn btn-primaria" asp-action="Novo"><i class="bi bi-plus-lg me-1"></i> Novo material</a>
+</div>
+
+@if (esgotados.Count > 0)
+{
+  <div class="alert alert-papel alert-erro d-flex align-items-start gap-2">
+    <i class="bi bi-x-octagon-fill mt-1"></i>
+    <span>
+      <strong>@(esgotados.Count == 1 ? "1 material esgotado" : $"{esgotados.Count} materiais esgotados") (quantidade 0):</strong>
+      @(string.Join(", ", esgotados)).
+      Compre antes de usar em novos pedidos.
+    </span>
+  </div>
+}
+
+@if (totalEmFalta > 0 && !emFalta)
+{
+  <a class="alert alert-papel alert-aviso d-flex align-items-center gap-2 text-decoration-none" asp-action="Index" asp-route-emFalta="true">
+    <i class="bi bi-exclamation-triangle-fill"></i>
+    <span><strong>@totalEmFalta @(totalEmFalta == 1 ? "material está" : "materiais estão")</strong> na quantidade mínima. Clique para ver.</span>
+  </a>
+}
+
+<form method="get" class="search-bar mb-4">
+  <i class="bi bi-search"></i>
+  <input type="search" name="busca" value="@busca" class="form-control" placeholder="Buscar material...">
+  <select name="categoria" class="form-select search-select">
+    <option value="">Todas as categorias</option>
+    @foreach (var c in categorias)
+    {
+      if (c == categoria)
+      {
+        <option value="@c" selected>@c</option>
+      }
+      else
+      {
+        <option value="@c">@c</option>
+      }
+    }
+  </select>
+  <div class="form-check form-switch m-0 text-nowrap">
+    <input class="form-check-input" type="checkbox" role="switch" id="soFalta" name="emFalta" value="true" checked="@emFalta">
+    <label class="form-check-label" for="soFalta">Só em falta</label>
+  </div>
+  <button type="submit" class="btn btn-ink">Filtrar</button>
+</form>
+
+@if (Model.Count == 0)
+{
+  <div class="empty-state">
+    <i class="bi bi-box-seam"></i>
+    @if (string.IsNullOrWhiteSpace(busca) && !emFalta && string.IsNullOrWhiteSpace(categoria))
+    {
+      <p>Nenhum material cadastrado ainda.</p>
+      <a class="btn btn-primaria" asp-action="Novo">Cadastrar o primeiro material</a>
+    }
+    else
+    {
+      <p>Nenhum material encontrado com esse filtro.</p>
+      <a class="btn btn-link" asp-action="Index">Ver todos</a>
+    }
+  </div>
+}
+else
+{
+  <div class="paper-card p-0 overflow-hidden">
+    <div class="table-responsive">
+      <table class="table table-papel align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Material</th>
+            <th class="d-none d-md-table-cell">Categoria</th>
+            <th class="text-center">Quantidade</th>
+            <th class="text-end">Valor unit.</th>
+            <th class="text-end">Valor total</th>
+            <th class="text-center">Entrada / saída</th>
+            <th class="text-end"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var m in Model)
+          {
+            var nivel = m.QuantidadeMinima <= 0 ? 100 : (int)Math.Min(100, m.QuantidadeAtual * 50 / m.QuantidadeMinima);
+            <tr class="@(m.Esgotado ? "linha-esgotado" : m.EmFalta ? "linha-falta" : "")">
+              <td>
+                <span class="fw-bold">@m.Nome</span>
+                @if (m.Esgotado)
+                {
+                  <span class="mini-badge mini-badge-esgotado"><i class="bi bi-x-octagon"></i> esgotado</span>
+                }
+                else if (m.EmFalta)
+                {
+                  <span class="mini-badge mini-badge-falta"><i class="bi bi-exclamation-triangle"></i> comprar</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(m.Observacoes)) { <small class="d-block text-muted-ink">@m.Observacoes</small> }
+              </td>
+              <td class="d-none d-md-table-cell">
+                @m.Categoria
+                <small class="d-block text-muted-ink">por @m.TipoMedida.Nome().ToLower() (@m.Sigla)</small>
+              </td>
+              <td class="text-center text-nowrap">
+                <strong class="@(m.Esgotado ? "qtd-zero" : "")">@m.QuantidadeTexto</strong>
+                <div class="nivel" title="Mínimo: @m.MinimaTexto"><span style="width: @nivel%"></span></div>
+                <small class="text-muted-ink">mín. @m.MinimaTexto</small>
+              </td>
+              <td class="text-end text-nowrap">@m.ValorUnitarioTexto <small class="text-muted-ink">/@m.Sigla</small></td>
+              <td class="text-end text-nowrap fw-bold">@m.ValorTotal.ToString("C")</td>
+              <td class="text-center">
+                <form asp-action="Ajustar" asp-route-id="@m.Id" method="post" class="ajuste-form">
+                  <input type="hidden" name="returnUrl" value="@voltar">
+                  <button type="submit" name="quantidade" value="-1" class="btn btn-icon-round btn-sm" title="Saída" aria-label="Saída"><i class="bi bi-dash"></i></button>
+                  <input type="text" inputmode="decimal" class="form-control form-control-sm ajuste-qtd" value="1" aria-label="Quantidade a ajustar (@m.Sigla)" title="Quantidade em @m.Sigla" data-ajuste>
+                  <button type="submit" name="quantidade" value="1" class="btn btn-icon-round btn-sm" title="Entrada" aria-label="Entrada"><i class="bi bi-plus"></i></button>
+                </form>
+              </td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-icon-round btn-sm" asp-action="Editar" asp-route-id="@m.Id" title="Editar"><i class="bi bi-pencil"></i></a>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="tabela-rodape">
+    <span>@Model.Count material(is)</span>
+    <span>Valor total em estoque: <strong>@valorEstoque.ToString("C")</strong></span>
+  </div>
+  <p class="text-muted-ink small mt-2"><i class="bi bi-info-circle"></i> Digite a quantidade no meio e use <strong>+</strong> para entrada (compra) ou <strong>−</strong> para saída (uso na produção).</p>
+}

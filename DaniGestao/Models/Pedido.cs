@@ -1,0 +1,100 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace DaniGestao.Models;
+
+/// <summary>Pedido/encomenda de um cliente (substitui o papel e a lousa).</summary>
+public class Pedido
+{
+    public int Id { get; set; }
+
+    [Display(Name = "Cliente")]
+    [Range(1, int.MaxValue, ErrorMessage = "Escolha o cliente.")]
+    public int ClienteId { get; set; }
+
+    public Cliente? Cliente { get; set; }
+
+    [Display(Name = "Data do pedido")]
+    [DataType(DataType.Date)]
+    [Required(ErrorMessage = "Informe a data do pedido.")]
+    public DateTime DataPedido { get; set; } = DateTime.Today;
+
+    [Display(Name = "Prazo de entrega")]
+    [DataType(DataType.Date)]
+    [Required(ErrorMessage = "Informe o prazo de entrega.")]
+    public DateTime DataEntrega { get; set; } = DateTime.Today.AddDays(7);
+
+    [Display(Name = "Entrega ou retirada")]
+    public FormaEntrega FormaEntrega { get; set; } = FormaEntrega.Retirada;
+
+    [Display(Name = "Endereço de entrega")]
+    [StringLength(250, ErrorMessage = "Máximo de 250 caracteres.")]
+    public string? EnderecoEntrega { get; set; }
+
+    [Display(Name = "Condição de pagamento")]
+    public CondicaoPagamento CondicaoPagamento { get; set; } = CondicaoPagamento.Antecipado;
+
+    [Display(Name = "Status")]
+    public StatusPedido Status { get; set; } = StatusPedido.Orcamento;
+
+    [Display(Name = "Observações gerais")]
+    [StringLength(500, ErrorMessage = "Máximo de 500 caracteres.")]
+    public string? Observacoes { get; set; }
+
+    public List<ItemPedido> Itens { get; set; } = [];
+
+    public List<Pagamento> Pagamentos { get; set; } = [];
+
+    /// <summary>Materiais do estoque usados neste pedido.</summary>
+    public List<PedidoMaterial> Materiais { get; set; } = [];
+
+    /// <summary>True depois que os materiais foram descontados do estoque (ao entrar "Em produção").</summary>
+    public bool EstoqueBaixado { get; set; }
+
+    // ---- Campos calculados (não vão para o banco) ----
+
+    [NotMapped] public decimal ValorTotal => Itens.Sum(i => i.Subtotal);
+
+    [NotMapped] public decimal ValorPago => Pagamentos.Sum(p => p.Valor);
+
+    [NotMapped] public decimal ValorRestante => Math.Max(0, ValorTotal - ValorPago);
+
+    [NotMapped] public int QuantidadeItens => Itens.Sum(i => i.Quantidade);
+
+    /// <summary>Quanto precisa estar pago para começar a produção, pela regra da condição.</summary>
+    [NotMapped]
+    public decimal EntradaNecessaria => CondicaoPagamento switch
+    {
+        CondicaoPagamento.Antecipado => ValorTotal,
+        CondicaoPagamento.Metade => Math.Round(ValorTotal / 2, 2),
+        _ => 0
+    };
+
+    [NotMapped] public bool PodeIniciarProducao => ValorPago >= EntradaNecessaria;
+
+    /// <summary>Falta quanto para liberar a produção.</summary>
+    [NotMapped] public decimal FaltaParaProduzir => Math.Max(0, EntradaNecessaria - ValorPago);
+
+    /// <summary>Etapas em que os materiais já foram usados (estoque deve estar baixado).</summary>
+    [NotMapped]
+    public bool UsaMateriais => Status is StatusPedido.EmProducao or StatusPedido.Pronto or StatusPedido.Entregue;
+
+    [NotMapped] public bool EmAberto => Status is not (StatusPedido.Entregue or StatusPedido.Cancelado);
+
+    [NotMapped] public bool Atrasado => EmAberto && DataEntrega.Date < DateTime.Today;
+
+    [NotMapped] public int DiasParaEntrega => (DataEntrega.Date - DateTime.Today).Days;
+
+    /// <summary>Texto curto com os itens. Ex.: "Planner Permanente + 2 itens".</summary>
+    [NotMapped]
+    public string Resumo => Itens.Count switch
+    {
+        0 => "(sem itens)",
+        1 => Itens[0].Quantidade > 1 ? $"{Itens[0].Produto} × {Itens[0].Quantidade}" : Itens[0].Produto,
+        _ => $"{Itens[0].Produto} + {Itens.Count - 1} {(Itens.Count == 2 ? "item" : "itens")}"
+    };
+
+    /// <summary>Endereço usado na entrega: o do pedido ou, se vazio, o do cliente.</summary>
+    [NotMapped]
+    public string? EnderecoFinal => !string.IsNullOrWhiteSpace(EnderecoEntrega) ? EnderecoEntrega : Cliente?.EnderecoCompleto;
+}

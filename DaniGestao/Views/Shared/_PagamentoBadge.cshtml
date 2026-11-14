@@ -1,0 +1,21 @@
+@model Pedido
+@{
+    string classe, icone, texto;
+
+    if (Model.Status == StatusPedido.Cancelado)
+    { classe = "pg-neutro"; icone = "bi-dash"; texto = "—"; }
+    else if (Model.ValorTotal == 0)
+    { classe = "pg-neutro"; icone = "bi-dash"; texto = "Sem valor"; }
+    else if (Model.ValorRestante == 0)
+    { classe = "pg-pago"; icone = "bi-check-circle-fill"; texto = "Pago"; }
+    else if (Model.Status == StatusPedido.Orcamento && !Model.PodeIniciarProducao)
+    {
+        classe = "pg-aguardando"; icone = "bi-hourglass-split";
+        texto = (Model.CondicaoPagamento == CondicaoPagamento.Metade ? "Aguardando entrada " : "Aguardando ") + Model.FaltaParaProduzir.ToString("C");
+    }
+    else if (Model.CondicaoPagamento == CondicaoPagamento.Depois)
+    { classe = "pg-depois"; icone = "bi-calendar-check"; texto = "Paga depois · " + Model.ValorRestante.ToString("C"); }
+    else
+    { classe = "pg-falta"; icone = "bi-exclamation-circle"; texto = "Falta " + Model.ValorRestante.ToString("C"); }
+}
+<span class="pg-badge @classe" title="@Model.CondicaoPagamento.Descricao()"><i class="bi @icone"></i> @texto</span>
