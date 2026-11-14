@@ -1,0 +1,229 @@
+@model RelatorioMensalViewModel
+@{
+    ViewData["Title"] = "Relatório do mês";
+    var mesAtual = new DateTime(Model.Ano, Model.Mes, 1);
+    var anterior = mesAtual.AddMonths(-1);
+    var seguinte = mesAtual.AddMonths(1);
+    var podeAvancar = seguinte <= new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    var invariant = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Controle financeiro</p>
+    <h1 class="page-title">Relatório de <em>@Model.NomeMes</em></h1>
+    <p class="text-muted-ink mb-0 mt-1 d-print-none">Pedidos contam no mês em que foram feitos. Recebimentos contam na data do pagamento.</p>
+  </div>
+  <div class="head-acoes d-print-none">
+    <div class="d-flex gap-2 align-items-center">
+      <a class="btn btn-icon-round" asp-action="Index" asp-route-ano="@anterior.Year" asp-route-mes="@anterior.Month" title="Mês anterior"><i class="bi bi-chevron-left"></i></a>
+      <form method="get" class="d-flex gap-2" id="formMes">
+        <input type="month" class="form-control" value="@mesAtual.ToString("yyyy-MM")" id="campoMes" aria-label="Escolher mês">
+        <input type="hidden" name="ano" id="campoAno" value="@Model.Ano">
+        <input type="hidden" name="mes" id="campoNumMes" value="@Model.Mes">
+      </form>
+      @if (podeAvancar)
+      {
+        <a class="btn btn-icon-round" asp-action="Index" asp-route-ano="@seguinte.Year" asp-route-mes="@seguinte.Month" title="Próximo mês"><i class="bi bi-chevron-right"></i></a>
+      }
+    </div>
+    <button type="button" class="btn btn-outline-ink" onclick="window.print()"><i class="bi bi-printer me-1"></i> Imprimir / salvar PDF</button>
+  </div>
+</div>
+
+<!-- Números principais -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: #fff">
+      <span class="stat-label"><i class="bi bi-bag-check"></i> Vendido</span>
+      <strong class="stat-money">@Model.Vendido.ToString("C")</strong>
+      <small class="text-muted-ink">@Model.QuantidadePedidos pedido(s) confirmado(s)</small>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: #DCE6DA">
+      <span class="stat-label"><i class="bi bi-cash-coin"></i> Recebido</span>
+      <strong class="stat-money">@Model.Recebido.ToString("C")</strong>
+      <small class="text-muted-ink">pagamentos registrados no mês</small>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: var(--lilas-claro)">
+      <span class="stat-label"><i class="bi bi-box-seam"></i> Custo dos materiais</span>
+      <strong class="stat-money">@Model.CustoMateriaisUsados.ToString("C")</strong>
+      <small class="text-muted-ink">usados nos pedidos do mês</small>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: #FBEFCB">
+      <span class="stat-label"><i class="bi bi-piggy-bank"></i> Sobra estimada</span>
+      <strong class="stat-money">@Model.SobraEstimada.ToString("C")</strong>
+      <small class="text-muted-ink">vendido − custo dos materiais</small>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-xxl-8">
+    <!-- Gráfico -->
+    <section class="paper-card mb-4">
+      <h2 class="block-title"><i class="bi bi-bar-chart"></i> Vendido × recebido — últimos 6 meses</h2>
+      <div class="grafico-box">
+        <canvas id="graficoMeses" aria-label="Gráfico de vendido e recebido nos últimos 6 meses" role="img"></canvas>
+      </div>
+    </section>
+
+    <div class="row g-4">
+      <div class="col-lg-6">
+        <section class="paper-card h-100">
+          <h2 class="block-title"><i class="bi bi-trophy"></i> Produtos mais vendidos</h2>
+          @if (Model.TopProdutos.Count == 0)
+          {
+            <p class="text-muted-ink mb-0">Nenhum pedido confirmado neste mês.</p>
+          }
+          else
+          {
+            <ol class="ranking">
+              @foreach (var l in Model.TopProdutos)
+              {
+                <li><span>@l.Nome <small>@l.Detalhe</small></span><strong>@l.Valor.ToString("C")</strong></li>
+              }
+            </ol>
+          }
+        </section>
+      </div>
+      <div class="col-lg-6">
+        <section class="paper-card h-100">
+          <h2 class="block-title"><i class="bi bi-heart"></i> Melhores clientes</h2>
+          @if (Model.TopClientes.Count == 0)
+          {
+            <p class="text-muted-ink mb-0">Nenhum pedido confirmado neste mês.</p>
+          }
+          else
+          {
+            <ol class="ranking">
+              @foreach (var l in Model.TopClientes)
+              {
+                <li><span>@l.Nome <small>@l.Detalhe</small></span><strong>@l.Valor.ToString("C")</strong></li>
+              }
+            </ol>
+          }
+        </section>
+      </div>
+      <div class="col-12">
+        <section class="paper-card">
+          <h2 class="block-title"><i class="bi bi-box-seam"></i> Materiais mais usados</h2>
+          @if (Model.MateriaisMaisUsados.Count == 0)
+          {
+            <p class="text-muted-ink mb-0">Nenhuma baixa de material neste mês.</p>
+          }
+          else
+          {
+            <ol class="ranking">
+              @foreach (var l in Model.MateriaisMaisUsados)
+              {
+                <li><span>@l.Nome <small>@l.Detalhe</small></span><strong>@l.Valor.ToString("C")</strong></li>
+              }
+            </ol>
+          }
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xxl-4">
+    <section class="paper-card mb-4">
+      <h2 class="block-title"><i class="bi bi-receipt"></i> Resumo</h2>
+      <ul class="resumo-list">
+        <li><span>Pedidos confirmados</span><strong>@Model.QuantidadePedidos</strong></li>
+        <li><span>Ticket médio (valor por pedido)</span><strong>@Model.TicketMedio.ToString("C")</strong></li>
+        <li><span>Entregues</span><strong>@Model.PedidosEntregues</strong></li>
+        <li><span>Orçamentos ainda em aberto</span><strong>@Model.OrcamentosAbertos</strong></li>
+        <li><span>Cancelados</span><strong>@Model.PedidosCancelados</strong></li>
+        <li><span>Clientes novos</span><strong>@Model.NovosClientes</strong></li>
+      </ul>
+    </section>
+
+    <section class="paper-card mb-4">
+      <h2 class="block-title"><i class="bi bi-wallet2"></i> Recebimentos por forma</h2>
+      @if (Model.RecebidoPorForma.Count == 0)
+      {
+        <p class="text-muted-ink mb-0">Nenhum pagamento registrado neste mês.</p>
+      }
+      else
+      {
+        <ul class="resumo-list">
+          @foreach (var (forma, valor) in Model.RecebidoPorForma)
+          {
+            var pct = Model.Recebido > 0 ? (int)Math.Round(valor / Model.Recebido * 100) : 0;
+            <li>
+              <span>@forma.Nome() <small class="text-muted-ink">(@pct%)</small></span>
+              <strong>@valor.ToString("C")</strong>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="paper-card">
+      <h2 class="block-title"><i class="bi bi-cart"></i> Materiais e pendências</h2>
+      <ul class="resumo-list">
+        <li><span>Compras de material no mês <small class="text-muted-ink d-block">entradas no estoque (estimado)</small></span><strong>@Model.ComprasMateriais.ToString("C")</strong></li>
+        <li><span>Falta receber hoje <small class="text-muted-ink d-block">todos os pedidos confirmados</small></span><strong class="@(Model.AReceberHoje > 0 ? "falta-pagar" : "")">@Model.AReceberHoje.ToString("C")</strong></li>
+      </ul>
+      <a class="link-arrow small d-print-none" asp-controller="Estoque" asp-action="Historico"
+         asp-route-de="@mesAtual.ToString("yyyy-MM-dd")" asp-route-ate="@mesAtual.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd")">Ver o histórico do estoque deste mês</a>
+    </section>
+  </div>
+</div>
+
+<p class="text-muted-ink small mt-4"><i class="bi bi-info-circle"></i>
+  Os valores de material são estimados pelo valor unitário cadastrado no momento de cada movimentação.
+  "Sobra estimada" não inclui outros gastos (embalagem não cadastrada, frete, energia, tempo de trabalho).
+</p>
+
+@section Scripts {
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script>
+    // Troca de mês pelo campo "mês/ano"
+    document.getElementById("campoMes").addEventListener("change", (e) => {
+      const [ano, mes] = e.target.value.split("-");
+      if (!ano || !mes) return;
+      document.getElementById("campoAno").value = ano;
+      document.getElementById("campoNumMes").value = parseInt(mes, 10);
+      document.getElementById("formMes").submit();
+    });
+
+    // Gráfico vendido × recebido
+    (() => {
+      if (typeof Chart === "undefined") return; // sem internet: o gráfico não carrega, o resto funciona
+      const css = getComputedStyle(document.documentElement);
+      const lilas = css.getPropertyValue("--lilas").trim() || "#9C6DA5";
+      const lilasEscuro = css.getPropertyValue("--lilas-escuro").trim() || "#784890";
+      const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+      new Chart(document.getElementById("graficoMeses"), {
+        type: "bar",
+        data: {
+          labels: @Json.Serialize(Model.SerieMeses),
+          datasets: [
+            { label: "Vendido", data: [@(string.Join(",", Model.SerieVendido.Select(v => v.ToString(invariant))))], backgroundColor: lilas, borderRadius: 6 },
+            { label: "Recebido", data: [@(string.Join(",", Model.SerieRecebido.Select(v => v.ToString(invariant))))], backgroundColor: "#9BB09A", borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom", labels: { color: lilasEscuro, font: { weight: "bold" } } },
+            tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${brl(ctx.parsed.y)}` } }
+          },
+          scales: {
+            y: { beginAtZero: true, ticks: { callback: (v) => brl(v) }, grid: { color: "rgba(120,72,144,.1)" } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    })();
+  </script>
+}

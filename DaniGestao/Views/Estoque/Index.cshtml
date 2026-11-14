@@ -16,7 +16,10 @@
     <p class="eyebrow">Materiais</p>
     <h1 class="page-title">Estoque <span class="count">@Model.Count</span></h1>
   </div>
-  <a class="btn btn-primaria" asp-action="Novo"><i class="bi bi-plus-lg me-1"></i> Novo material</a>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-ink" asp-action="Historico"><i class="bi bi-clock-history me-1"></i> Histórico</a>
+    <a class="btn btn-primaria" asp-action="Novo"><i class="bi bi-plus-lg me-1"></i> Novo material</a>
+  </div>
 </div>
 
 @if (esgotados.Count > 0)
@@ -132,6 +135,7 @@ else
                 </form>
               </td>
               <td class="text-end text-nowrap">
+                <a class="btn btn-icon-round btn-sm" asp-action="Historico" asp-route-materialId="@m.Id" title="Histórico de entradas e saídas"><i class="bi bi-clock-history"></i></a>
                 <a class="btn btn-icon-round btn-sm" asp-action="Editar" asp-route-id="@m.Id" title="Editar"><i class="bi bi-pencil"></i></a>
               </td>
             </tr>

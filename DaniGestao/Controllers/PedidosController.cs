@@ -1,6 +1,7 @@
 using System.Globalization;
 using DaniGestao.Data;
 using DaniGestao.Models;
+using DaniGestao.Servicos;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
@@ -125,14 +126,15 @@ public class PedidosController(PapelariaContext db) : BaseController
         if (pagamentoValor > 0)
             pedido.Pagamentos.Add(new Pagamento { Data = pedido.DataPedido, Valor = pagamentoValor.Value, Forma = pagamentoForma, Observacao = "Recebido ao fazer o pedido" });
 
+        db.Pedidos.Add(pedido);
+        await db.SaveChangesAsync(); // salva primeiro para ter o número do pedido no histórico do estoque
+
         if (pedido.UsaMateriais && pedido.Materiais.Count > 0)
         {
-            await MovimentarEstoque(pedido.Materiais, -1);
+            await MovimentarEstoque(pedido.Materiais, -1, pedido.Id);
             pedido.EstoqueBaixado = true;
+            await db.SaveChangesAsync();
         }
-
-        db.Pedidos.Add(pedido);
-        await db.SaveChangesAsync();
 
         Sucesso($"Pedido #{pedido.Id} registrado!" + (pedido.EstoqueBaixado ? " Materiais baixados do estoque." : ""));
         AvisarRegraDePagamento(pedido);
@@ -197,11 +199,11 @@ public class PedidosController(PapelariaContext db) : BaseController
 
         // Estoque: devolve o que tinha sido baixado e baixa de novo pela lista nova (se for o caso)
         if (estavaBaixado)
-            await MovimentarEstoque(materiaisAntigos, +1);
+            await MovimentarEstoque(materiaisAntigos, +1, pedido.Id);
         db.PedidoMateriais.RemoveRange(pedido.Materiais);
         pedido.Materiais = dados.Materiais;
         if (deveFicarBaixado)
-            await MovimentarEstoque(pedido.Materiais, -1);
+            await MovimentarEstoque(pedido.Materiais, -1, pedido.Id);
         pedido.EstoqueBaixado = deveFicarBaixado && pedido.Materiais.Count > 0;
 
         await db.SaveChangesAsync();
@@ -254,7 +256,7 @@ public class PedidosController(PapelariaContext db) : BaseController
                      "Dê entrada no Estoque ou ajuste a lista de materiais do pedido.");
                 return VoltarPara(returnUrl, nameof(Detalhes), new { id });
             }
-            await MovimentarEstoque(pedido.Materiais, -1);
+            await MovimentarEstoque(pedido.Materiais, -1, pedido.Id);
             pedido.EstoqueBaixado = true;
             baixouAgora = true;
         }
@@ -298,7 +300,7 @@ public class PedidosController(PapelariaContext db) : BaseController
         // Pedido excluído (ex.: cadastrado por engano): devolve ao estoque o que tinha sido baixado
         var devolveu = pedido.EstoqueBaixado && pedido.Materiais.Count > 0;
         if (devolveu)
-            await MovimentarEstoque(pedido.Materiais, +1);
+            await MovimentarEstoque(pedido.Materiais, +1, pedido.Id);
 
         db.Pedidos.Remove(pedido); // itens, pagamentos e lista de materiais são excluídos junto (cascata)
         await db.SaveChangesAsync();
@@ -505,7 +507,7 @@ public class PedidosController(PapelariaContext db) : BaseController
     }
 
     /// <summary>Tira (sinal -1) ou devolve (sinal +1) os materiais no estoque. Salva junto com o pedido.</summary>
-    private async Task MovimentarEstoque(IEnumerable<PedidoMaterial> lista, int sinal)
+    private async Task MovimentarEstoque(IEnumerable<PedidoMaterial> lista, int sinal, int pedidoId)
     {
         var itens = lista.ToList();
         var ids = itens.Select(m => m.MaterialId).Distinct().ToList();
@@ -514,8 +516,12 @@ public class PedidosController(PapelariaContext db) : BaseController
         foreach (var pm in itens)
         {
             if (!materiais.TryGetValue(pm.MaterialId, out var m)) continue;
+            var antes = m.QuantidadeAtual;
             m.QuantidadeAtual = Math.Max(0, Math.Round(m.QuantidadeAtual + sinal * pm.Quantidade, 3));
             m.AtualizadoEm = DateTime.Now;
+            HistoricoEstoque.Registrar(db, m,
+                sinal < 0 ? TipoMovimentacao.BaixaPedido : TipoMovimentacao.DevolucaoPedido,
+                m.QuantidadeAtual - antes, pedidoId, $"Pedido #{pedidoId}");
         }
     }
 

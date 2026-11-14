@@ -1,0 +1,145 @@
+@model List<MovimentacaoEstoque>
+@{
+    ViewData["Title"] = "Histórico do estoque";
+    var materiais = ViewBag.Materiais as List<Material> ?? new List<Material>();
+    var materialId = ViewBag.MaterialId as int?;
+    var tipo = ViewBag.Tipo as string;
+    var de = (DateTime)ViewBag.De;
+    var ate = (DateTime)ViewBag.Ate;
+    var ptBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    var materialFiltrado = materiais.FirstOrDefault(m => m.Id == materialId);
+
+    var valorEntradas = Model.Where(m => m.Quantidade > 0).Sum(m => m.Valor);
+    var valorSaidas = Model.Where(m => m.Quantidade < 0).Sum(m => m.Valor);
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow"><a asp-action="Index">Estoque</a></p>
+    <h1 class="page-title">Histórico de <em>entradas e saídas</em></h1>
+    @if (materialFiltrado is not null)
+    {
+      <p class="text-muted-ink mb-0 mt-1">Material: <strong>@materialFiltrado.Nome</strong> — hoje tem <strong>@materialFiltrado.QuantidadeTexto</strong></p>
+    }
+  </div>
+  <a class="btn btn-outline-ink" asp-action="Index"><i class="bi bi-arrow-left me-1"></i> Voltar ao estoque</a>
+</div>
+
+<form method="get" class="paper-card filtros-historico mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label" for="fMaterial">Material</label>
+      <select class="form-select" id="fMaterial" name="materialId">
+        <option value="">Todos os materiais</option>
+        @foreach (var m in materiais)
+        {
+          if (m.Id == materialId)
+          {
+            <option value="@m.Id" selected>@m.Nome</option>
+          }
+          else
+          {
+            <option value="@m.Id">@m.Nome</option>
+          }
+        }
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label" for="fTipo">Tipo</label>
+      <select class="form-select" id="fTipo" name="tipo">
+        <option value="">Todos os tipos</option>
+        @foreach (var t in Enum.GetValues<TipoMovimentacao>())
+        {
+          if (t.ToString() == tipo)
+          {
+            <option value="@t" selected>@t.Nome()</option>
+          }
+          else
+          {
+            <option value="@t">@t.Nome()</option>
+          }
+        }
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label" for="fDe">De</label>
+      <input type="date" class="form-control" id="fDe" name="de" value="@de.ToString("yyyy-MM-dd")">
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label" for="fAte">Até</label>
+      <input type="date" class="form-control" id="fAte" name="ate" value="@ate.ToString("yyyy-MM-dd")">
+    </div>
+    <div class="col-md-1 d-grid">
+      <button type="submit" class="btn btn-ink" title="Filtrar"><i class="bi bi-funnel"></i></button>
+    </div>
+  </div>
+</form>
+
+@if (Model.Count == 0)
+{
+  <div class="empty-state">
+    <i class="bi bi-clock-history"></i>
+    <p>Nenhuma movimentação neste período.</p>
+    <small class="text-muted-ink">As movimentações começam a ser registradas a partir desta versão do sistema.</small>
+  </div>
+}
+else
+{
+  <div class="paper-card p-0 overflow-hidden">
+    <div class="table-responsive">
+      <table class="table table-papel table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>Material</th>
+            <th>Tipo</th>
+            <th class="text-end">Quantidade</th>
+            <th class="text-end">Ficou com</th>
+            <th class="text-end">Valor estimado</th>
+            <th>Detalhe</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var mov in Model)
+          {
+            var medida = mov.Material?.TipoMedida ?? TipoMedida.Unidade;
+            var entrou = mov.Quantidade > 0;
+            <tr>
+              <td class="text-nowrap">
+                @mov.Data.ToString("dd/MM/yyyy")
+                <small class="d-block text-muted-ink">@mov.Data.ToString("HH:mm")</small>
+              </td>
+              <td class="fw-bold">
+                @if (mov.Material is not null)
+                {
+                  <a asp-action="Historico" asp-route-materialId="@mov.MaterialId" asp-route-de="@de.ToString("yyyy-MM-dd")" asp-route-ate="@ate.ToString("yyyy-MM-dd")" title="Ver só este material">@mov.Material.Nome</a>
+                }
+              </td>
+              <td><span class="mov-badge @mov.Tipo.Css()"><i class="bi @mov.Tipo.Icone()"></i> @mov.Tipo.Nome()</span></td>
+              <td class="text-end text-nowrap fw-bold @(entrou ? "mov-mais" : "mov-menos")">
+                @(entrou ? "+" : "−")@medida.Formatar(Math.Abs(mov.Quantidade))
+              </td>
+              <td class="text-end text-nowrap">@medida.Formatar(mov.SaldoDepois)</td>
+              <td class="text-end text-nowrap">@mov.Valor.ToString("C")</td>
+              <td>
+                @if (mov.PedidoId is int pedidoId)
+                {
+                  <a asp-controller="Pedidos" asp-action="Detalhes" asp-route-id="@pedidoId">Pedido #@pedidoId</a>
+                }
+                else
+                {
+                  <span class="text-muted-ink small">@mov.Observacao</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="tabela-rodape">
+    <span>@Model.Count movimentação(ões)</span>
+    <span>Entradas: <strong class="mov-mais">@valorEntradas.ToString("C")</strong></span>
+    <span>Saídas: <strong class="mov-menos">@valorSaidas.ToString("C")</strong></span>
+  </div>
+}

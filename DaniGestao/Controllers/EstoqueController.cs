@@ -1,5 +1,6 @@
 using DaniGestao.Data;
 using DaniGestao.Models;
+using DaniGestao.Servicos;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -54,6 +55,7 @@ public class EstoqueController(PapelariaContext db) : BaseController
 
         material.AtualizadoEm = DateTime.Now;
         db.Materiais.Add(material);
+        HistoricoEstoque.Registrar(db, material, TipoMovimentacao.Cadastro, material.QuantidadeAtual, observacao: "Quantidade inicial");
         await db.SaveChangesAsync();
 
         Sucesso($"Material {material.Nome} cadastrado!");
@@ -84,6 +86,8 @@ public class EstoqueController(PapelariaContext db) : BaseController
             return View("Form", dados);
         }
 
+        var quantidadeAntes = material.QuantidadeAtual;
+
         material.Nome = dados.Nome;
         material.Categoria = dados.Categoria;
         material.TipoMedida = dados.TipoMedida;
@@ -92,6 +96,8 @@ public class EstoqueController(PapelariaContext db) : BaseController
         material.ValorUnitario = dados.ValorUnitario;
         material.Observacoes = dados.Observacoes;
         material.AtualizadoEm = DateTime.Now;
+        HistoricoEstoque.Registrar(db, material, TipoMovimentacao.Ajuste, material.QuantidadeAtual - quantidadeAntes,
+                                   observacao: "Quantidade corrigida no cadastro");
         await db.SaveChangesAsync();
 
         Sucesso("Material atualizado.");
@@ -107,8 +113,13 @@ public class EstoqueController(PapelariaContext db) : BaseController
 
         if (quantidade != 0)
         {
+            var antes = material.QuantidadeAtual;
             material.QuantidadeAtual = Math.Max(0, Math.Round(material.QuantidadeAtual + quantidade, 3));
             material.AtualizadoEm = DateTime.Now;
+            HistoricoEstoque.Registrar(db, material,
+                quantidade > 0 ? TipoMovimentacao.Entrada : TipoMovimentacao.Saida,
+                material.QuantidadeAtual - antes,
+                observacao: quantidade > 0 ? "Entrada manual (compra/reposição)" : "Saída manual (uso avulso)");
             await db.SaveChangesAsync();
 
             var acao = quantidade > 0 ? "Entrada" : "Saída";
@@ -140,6 +151,32 @@ public class EstoqueController(PapelariaContext db) : BaseController
         Sucesso($"Material {material.Nome} excluído.");
 
         return RedirectToAction(nameof(Index));
+    }
+
+    // GET /Estoque/Historico?materialId=3&tipo=Entrada&de=2026-11-01&ate=2026-11-30
+    public async Task<IActionResult> Historico(int? materialId, string? tipo, DateTime? de, DateTime? ate)
+    {
+        var inicio = (de ?? DateTime.Today.AddDays(-30)).Date;
+        var fim = (ate ?? DateTime.Today).Date;
+        if (fim < inicio) (inicio, fim) = (fim, inicio);
+
+        var consulta = db.MovimentacoesEstoque
+            .Include(m => m.Material)
+            .Where(m => m.Data >= inicio && m.Data < fim.AddDays(1));
+
+        if (materialId > 0)
+            consulta = consulta.Where(m => m.MaterialId == materialId);
+        if (Enum.TryParse<TipoMovimentacao>(tipo, out var tipoMov))
+            consulta = consulta.Where(m => m.Tipo == tipoMov);
+
+        ViewBag.MaterialId = materialId;
+        ViewBag.Tipo = tipo;
+        ViewBag.De = inicio;
+        ViewBag.Ate = fim;
+        ViewBag.Materiais = await db.Materiais.OrderBy(m => m.Nome).ToListAsync();
+
+        var lista = await consulta.OrderByDescending(m => m.Data).ThenByDescending(m => m.Id).Take(1000).ToListAsync();
+        return View(lista);
     }
 
     /// <summary>

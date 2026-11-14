@@ -11,6 +11,7 @@ public class PapelariaContext(DbContextOptions<PapelariaContext> options) : DbCo
     public DbSet<Pagamento> Pagamentos => Set<Pagamento>();
     public DbSet<Material> Materiais => Set<Material>();
     public DbSet<PedidoMaterial> PedidoMateriais => Set<PedidoMaterial>();
+    public DbSet<MovimentacaoEstoque> MovimentacoesEstoque => Set<MovimentacaoEstoque>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -49,6 +50,16 @@ public class PapelariaContext(DbContextOptions<PapelariaContext> options) : DbCo
             .WithMany()
             .HasForeignKey(pm => pm.MaterialId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        // Material 1 ── N MovimentacaoEstoque (histórico). Excluir o material apaga o histórico dele.
+        modelBuilder.Entity<MovimentacaoEstoque>().ToTable("MovimentacoesEstoque");
+        modelBuilder.Entity<MovimentacaoEstoque>()
+            .HasOne(m => m.Material)
+            .WithMany()
+            .HasForeignKey(m => m.MaterialId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<MovimentacaoEstoque>().Property(m => m.Tipo).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<MovimentacaoEstoque>().HasIndex(m => m.Data);
 
         // Enums guardados como texto ("EmProducao", "Retirada"...) para ficar legível no banco
         modelBuilder.Entity<Pedido>().Property(p => p.Status).HasConversion<string>().HasMaxLength(20);

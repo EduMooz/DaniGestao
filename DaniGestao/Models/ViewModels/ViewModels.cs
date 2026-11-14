@@ -56,3 +56,49 @@ public class PainelViewModel
     public decimal VendidoMes { get; set; }
     public decimal RecebidoMes { get; set; }
 }
+
+/// <summary>Dados do Relatório do mês.</summary>
+public class RelatorioMensalViewModel
+{
+    public int Ano { get; set; }
+    public int Mes { get; set; }
+    public string NomeMes { get; set; } = "";
+    public bool MesAtual { get; set; }
+
+    // Vendas (pedidos confirmados = saíram do orçamento e não foram cancelados)
+    public decimal Vendido { get; set; }
+    public int QuantidadePedidos { get; set; }
+    public decimal TicketMedio { get; set; }
+    public int PedidosEntregues { get; set; }
+    public int PedidosCancelados { get; set; }
+    public int OrcamentosAbertos { get; set; }
+    public int NovosClientes { get; set; }
+
+    // Dinheiro
+    public decimal Recebido { get; set; }
+    public Dictionary<FormaPagamento, decimal> RecebidoPorForma { get; set; } = new();
+    public decimal AReceberHoje { get; set; }
+
+    // Materiais (pelo histórico do estoque)
+    public decimal CustoMateriaisUsados { get; set; }
+    public decimal ComprasMateriais { get; set; }
+    public decimal SobraEstimada => Vendido - CustoMateriaisUsados;
+
+    // Rankings
+    public List<LinhaRanking> TopProdutos { get; set; } = [];
+    public List<LinhaRanking> TopClientes { get; set; } = [];
+    public List<LinhaRanking> MateriaisMaisUsados { get; set; } = [];
+
+    // Gráfico dos últimos 6 meses
+    public List<string> SerieMeses { get; set; } = [];
+    public List<decimal> SerieVendido { get; set; } = [];
+    public List<decimal> SerieRecebido { get; set; } = [];
+}
+
+/// <summary>Uma linha de ranking (produto, cliente ou material).</summary>
+public class LinhaRanking
+{
+    public string Nome { get; set; } = "";
+    public string Detalhe { get; set; } = "";
+    public decimal Valor { get; set; }
+}

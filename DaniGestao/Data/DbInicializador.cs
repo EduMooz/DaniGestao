@@ -33,6 +33,24 @@ public static class DbInicializador
             """);
         db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_PedidoMateriais_PedidoId" ON "PedidoMateriais" ("PedidoId");""");
         db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_PedidoMateriais_MaterialId" ON "PedidoMateriais" ("MaterialId");""");
+
+        // Tabela nova: histórico de entradas e saídas do estoque
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "MovimentacoesEstoque" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_MovimentacoesEstoque" PRIMARY KEY AUTOINCREMENT,
+                "MaterialId" INTEGER NOT NULL,
+                "Data" TEXT NOT NULL,
+                "Tipo" TEXT NOT NULL,
+                "Quantidade" REAL NOT NULL,
+                "SaldoDepois" REAL NOT NULL,
+                "ValorUnitario" TEXT NOT NULL,
+                "PedidoId" INTEGER NULL,
+                "Observacao" TEXT NULL,
+                CONSTRAINT "FK_MovimentacoesEstoque_Materiais_MaterialId" FOREIGN KEY ("MaterialId") REFERENCES "Materiais" ("Id") ON DELETE CASCADE
+            );
+            """);
+        db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_MovimentacoesEstoque_MaterialId" ON "MovimentacoesEstoque" ("MaterialId");""");
+        db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_MovimentacoesEstoque_Data" ON "MovimentacoesEstoque" ("Data");""");
     }
 
     private static void AdicionarColunaSeFaltar(PapelariaContext db, string tabela, string coluna, string definicao)
@@ -164,6 +182,34 @@ public static class DbInicializador
                 Pagamentos = [new Pagamento { Data = hoje.AddDays(-30), Valor = 65m, Forma = FormaPagamento.Pix }]
             }
         );
+
+        db.SaveChanges();
+
+        // ---------- Histórico do estoque (exemplo) ----------
+        var usadosNoPedidoDaBruna = new Dictionary<Material, double> { [papelao] = 4, [offset] = 1, [wireBranco] = 2, [elastico] = 0.6 };
+        foreach (var m in new[] { papelao, offset, couche, elastico, wireDourado, wireBranco })
+        {
+            var inicial = m.QuantidadeAtual + usadosNoPedidoDaBruna.GetValueOrDefault(m);
+            db.MovimentacoesEstoque.Add(new MovimentacaoEstoque
+            {
+                Material = m, Data = hoje.AddDays(-25).AddHours(10), Tipo = TipoMovimentacao.Cadastro,
+                Quantidade = inicial, SaldoDepois = inicial, ValorUnitario = m.ValorUnitario, Observacao = "Quantidade inicial"
+            });
+        }
+        db.MovimentacoesEstoque.AddRange(
+            new MovimentacaoEstoque { Material = ilhos, Data = hoje.AddDays(-20).AddHours(15), Tipo = TipoMovimentacao.Entrada, Quantidade = 0.3, SaldoDepois = 0.3, ValorUnitario = ilhos.ValorUnitario, Observacao = "Entrada manual (compra/reposição)" },
+            new MovimentacaoEstoque { Material = ilhos, Data = hoje.AddDays(-3).AddHours(11), Tipo = TipoMovimentacao.Saida, Quantidade = -0.3, SaldoDepois = 0, ValorUnitario = ilhos.ValorUnitario, Observacao = "Saída manual (uso avulso)" });
+
+        var pedidoBruna = db.Pedidos.First(p => p.EstoqueBaixado);
+        foreach (var (m, qtd) in usadosNoPedidoDaBruna)
+        {
+            db.MovimentacoesEstoque.Add(new MovimentacaoEstoque
+            {
+                Material = m, Data = hoje.AddDays(-8).AddHours(9), Tipo = TipoMovimentacao.BaixaPedido,
+                Quantidade = -qtd, SaldoDepois = m.QuantidadeAtual, ValorUnitario = m.ValorUnitario,
+                PedidoId = pedidoBruna.Id, Observacao = $"Pedido #{pedidoBruna.Id}"
+            });
+        }
 
         db.SaveChanges();
     }
