@@ -124,7 +124,10 @@ else
                 <div class="nivel" title="Mínimo: @m.MinimaTexto"><span style="width: @nivel%"></span></div>
                 <small class="text-muted-ink">mín. @m.MinimaTexto</small>
               </td>
-              <td class="text-end text-nowrap">@m.ValorUnitarioTexto <small class="text-muted-ink">/@m.Sigla</small></td>
+              <td class="text-end text-nowrap">
+                @m.CustoUnitarioTexto <small class="text-muted-ink">/@m.Sigla</small>
+                @if (m.FretePorUnidade > 0) { <small class="d-block text-muted-ink" title="Valor @m.ValorUnitarioTexto + frete">com frete</small> }
+              </td>
               <td class="text-end text-nowrap fw-bold">@m.ValorTotal.ToString("C")</td>
               <td class="text-center">
                 <form asp-action="Ajustar" asp-route-id="@m.Id" method="post" class="ajuste-form">

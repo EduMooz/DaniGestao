@@ -1,0 +1,72 @@
+@model ItemPedido
+@{
+    // Um item do pedido no formulário: produto, quantidade, preço base, personalização e adicionais.
+    // Os nomes dos campos (Itens[0].Produto...) são colocados pelo pedido-form.js na hora de salvar.
+    var catalogo = ViewBag.AdicionaisCatalogo as List<AdicionalCatalogo> ?? new List<AdicionalCatalogo>();
+    var ptBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    var invariante = System.Globalization.CultureInfo.InvariantCulture;
+    var precoBase = Model.PrecoUnitario - Model.Adicionais.Sum(a => a.Valor);
+
+    // Adicionais do item iguais a um do catálogo (mesmo nome e valor) aparecem marcados; os outros, como avulsos
+    var marcados = new HashSet<int>();
+    var avulsos = new List<ItemAdicional>();
+    foreach (var ad in Model.Adicionais)
+    {
+        var doCatalogo = catalogo.FirstOrDefault(c => !marcados.Contains(c.Id)
+            && string.Equals(c.Nome, ad.Descricao, StringComparison.OrdinalIgnoreCase) && c.Valor == ad.Valor);
+        if (doCatalogo is not null) marcados.Add(doCatalogo.Id);
+        else avulsos.Add(ad);
+    }
+}
+<div class="item-card">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label small mb-1">Produto</label>
+      <input class="form-control" list="produtosCatalogo" value="@Model.Produto" placeholder="Escolha do catálogo ou digite" data-campo="Produto" autocomplete="off">
+    </div>
+    <div class="col-4 col-md-2">
+      <label class="form-label small mb-1">Qtd.</label>
+      <input type="number" min="1" value="@(Model.Quantidade > 0 ? Model.Quantidade : 1)" class="form-control text-center" data-campo="Quantidade" data-calc>
+    </div>
+    <div class="col-8 col-md-2">
+      <label class="form-label small mb-1">Preço base (R$)</label>
+      <input type="text" inputmode="decimal" value="@precoBase.ToString("0.00", ptBR)" class="form-control text-end" data-campo="PrecoBase" data-dinheiro data-calc>
+    </div>
+    <div class="col-md-3 d-flex align-items-end justify-content-end gap-2">
+      <div class="text-end">
+        <small class="text-muted-ink d-block" data-preco-unit></small>
+        <strong class="item-subtotal" data-subtotal>R$ 0,00</strong>
+      </div>
+      <button type="button" class="btn btn-icon-round btn-sm" data-remover title="Remover item"><i class="bi bi-trash"></i></button>
+    </div>
+    <div class="col-12">
+      <input class="form-control" value="@Model.Personalizacao" placeholder="Personalização: nome, cores, tema, dedicatória..." data-campo="Personalizacao">
+    </div>
+  </div>
+
+  <div class="adicionais-box">
+    <span class="adicionais-titulo"><i class="bi bi-stars"></i> Adicionais:</span>
+    @foreach (var c in catalogo)
+    {
+      <label class="chip-adicional">
+        <input type="checkbox" data-adicional data-descricao="@c.Nome" data-valor="@c.Valor.ToString(invariante)" checked="@marcados.Contains(c.Id)">
+        @c.Nome <small>+@c.Valor.ToString("C")</small>
+      </label>
+    }
+    <button type="button" class="btn btn-link btn-sm p-0" data-add-avulso><i class="bi bi-plus-circle"></i> outro adicional</button>
+
+    <div class="avulsos" data-avulsos>
+      @foreach (var a in avulsos)
+      {
+        <div class="avulso-linha">
+          <input class="form-control form-control-sm" value="@a.Descricao" placeholder="Ex.: fita de cetim extra" data-avulso-desc>
+          <input class="form-control form-control-sm text-end" value="@a.Valor.ToString("0.00", ptBR)" inputmode="decimal" placeholder="0,00" data-avulso-valor data-calc>
+          <button type="button" class="btn btn-icon-round btn-sm" data-remover-avulso title="Remover adicional"><i class="bi bi-x"></i></button>
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- Campos escondidos dos adicionais (montados pelo JavaScript ao salvar) -->
+  <div data-hidden-adicionais></div>
+</div>

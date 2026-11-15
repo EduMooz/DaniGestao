@@ -1,0 +1,101 @@
+/* =========================================================
+   Orçamento em PDF (folha A4) — mesma paleta lilás do sistema
+   ========================================================= */
+:root {
+  --lilas: #9C6DA5;
+  --lilas-escuro: #784890;
+  --lilas-profundo: #4E2A5E;
+  --lilas-claro: #EFE4F2;
+  --ink: #2B2230;
+  --ink-soft: #6A5F72;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "DM Sans", system-ui, sans-serif; color: var(--ink); background: #EDE6F0; }
+
+/* ---------- Barra de ações (só na tela) ---------- */
+.barra-acoes {
+  position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+  padding: 12px 20px; background: var(--lilas-profundo); box-shadow: 0 6px 20px -10px rgba(0, 0, 0, .5);
+}
+.barra-acoes .espaco { flex: 1; }
+.acao {
+  display: inline-flex; align-items: center; gap: .45rem; padding: .55rem 1.1rem; border-radius: 999px; border: 0;
+  background: #fff; color: var(--lilas-escuro); font: 700 .95rem "DM Sans", sans-serif; text-decoration: none; cursor: pointer;
+}
+.acao:hover { background: var(--lilas-claro); }
+.acao:disabled { opacity: .7; cursor: wait; }
+.acao.secundaria { background: transparent; color: #fff; border: 2px solid rgba(255, 255, 255, .5); }
+.acao.secundaria:hover { background: rgba(255, 255, 255, .12); }
+.acao.whats { background: #25D366; color: #fff; }
+.acao.whats:hover { background: #1EBE5A; }
+.dica-acoes { max-width: 210mm; margin: 14px auto 0; padding: 0 4px; color: var(--ink-soft); font-size: .88rem; }
+
+/* ---------- Folha A4 ---------- */
+.folha {
+  width: 210mm; min-height: 297mm; margin: 14px auto 40px; padding: 16mm 15mm 14mm;
+  background: #fff; box-shadow: 0 20px 50px -25px rgba(78, 42, 94, .5);
+  display: flex; flex-direction: column;
+}
+
+.cabecalho {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
+  padding-bottom: 14px; border-bottom: 3px solid var(--lilas);
+}
+.marca { display: flex; align-items: center; gap: 12px; }
+.marca-d {
+  width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; flex: 0 0 auto;
+  background: var(--lilas); color: #fff; font: italic 600 2rem "Fraunces", Georgia, serif; transform: rotate(-6deg);
+}
+.marca h1 { margin: 0; font: 600 1.35rem "Fraunces", Georgia, serif; color: var(--lilas-profundo); }
+.manuscrito { margin: 0; font-family: "Caveat", cursive; font-size: 1.3rem; color: var(--lilas-escuro); }
+
+.doc-info { display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-size: .85rem; color: var(--ink-soft); }
+.doc-tipo { font-size: .75rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--lilas); }
+.doc-info strong { font: 600 1.5rem "Fraunces", Georgia, serif; color: var(--lilas-profundo); }
+
+.bloco { margin-top: 18px; break-inside: avoid; }
+.bloco h2 {
+  margin: 0 0 6px; font-size: .72rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--lilas-escuro);
+}
+.bloco p { margin: 2px 0; font-size: .9rem; line-height: 1.45; }
+.destaque { font-weight: 700; color: var(--lilas-profundo); }
+.pre-line { white-space: pre-line; }
+.duas-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.duas-colunas > div { background: #FAF6FB; border-radius: 10px; padding: 10px 14px; }
+
+/* Itens */
+.itens { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.itens th {
+  background: var(--lilas-claro); color: var(--lilas-escuro); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase;
+  padding: 8px 10px; text-align: left;
+}
+.itens td { padding: 9px 10px; border-bottom: 1px solid #EEE4F1; vertical-align: top; }
+.itens .sub { display: block; font-size: .8rem; color: var(--ink-soft); }
+.itens .sub.adicional { color: var(--lilas-escuro); }
+.itens tfoot td { border-bottom: 0; font-weight: 700; }
+.itens tfoot .total { font: 600 1.35rem "Fraunces", Georgia, serif; color: var(--lilas-profundo); border-top: 2px solid var(--lilas-escuro); }
+.itens .linha-menor td { font-weight: 500; font-size: .85rem; color: var(--ink-soft); padding-top: 3px; padding-bottom: 3px; }
+.centro { text-align: center !important; }
+.direita { text-align: right !important; }
+
+/* Arte aprovada */
+.artes { display: flex; gap: 12px; }
+.artes img { max-width: calc(50% - 6px); max-height: 75mm; object-fit: contain; border-radius: 8px; border: 1px solid #EEE4F1; }
+
+/* Rodapé */
+.rodape { margin-top: auto; padding-top: 14px; border-top: 1px dashed var(--lilas); text-align: center; font-size: .82rem; color: var(--ink-soft); }
+.rodape p { margin: 3px 0; }
+.rodape span { margin: 0 8px; white-space: nowrap; }
+.rodape i { color: var(--lilas-escuro); }
+
+/* Impressão: só a folha */
+@media print {
+  @page { size: A4; margin: 0; }
+  body { background: #fff; }
+  .barra-acoes, .dica-acoes { display: none !important; }
+  .folha { margin: 0; box-shadow: none; }
+}
+
+/* Durante a geração do PDF: sem altura mínima/sombra (evita página em branco extra) */
+.folha.gerando-pdf { min-height: 0; margin: 0 auto; box-shadow: none; }

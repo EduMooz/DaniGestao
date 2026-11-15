@@ -1,0 +1,43 @@
+@model AdicionalCatalogo
+@{
+    var editando = Model.Id > 0;
+    ViewData["Title"] = editando ? "Editar adicional" : "Novo adicional";
+    var acao = editando ? "EditarAdicional" : "NovoAdicional";
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow"><a asp-action="Index">Catálogo</a></p>
+    <h1 class="page-title">@(editando ? "Editar" : "Novo") <em>adicional</em></h1>
+  </div>
+</div>
+
+<form asp-action="@acao" asp-route-id="@(editando ? Model.Id.ToString() : null)" method="post" class="paper-card form-papel form-largura" novalidate>
+  <div asp-validation-summary="ModelOnly" class="alert alert-papel alert-erro"></div>
+
+  <div class="row g-3">
+    <div class="col-md-8">
+      <label asp-for="Nome" class="form-label"></label>
+      <input asp-for="Nome" class="form-control" placeholder="Ex.: Nome em dourado (hot stamping)" autofocus>
+      <span asp-validation-for="Nome" class="text-danger small"></span>
+    </div>
+    <div class="col-md-4">
+      <label asp-for="Valor" class="form-label"></label>
+      <input asp-for="Valor" class="form-control text-end" type="text" inputmode="decimal" placeholder="0,00" data-dinheiro>
+      <span asp-validation-for="Valor" class="text-danger small"></span>
+    </div>
+    <div class="col-12">
+      <div class="form-check form-switch">
+        <input asp-for="Ativo" class="form-check-input" role="switch">
+        <label asp-for="Ativo" class="form-check-label"></label>
+      </div>
+    </div>
+  </div>
+
+  <p class="text-muted-ink small mt-3 mb-0"><i class="bi bi-info-circle"></i> No pedido, o valor do adicional é somado ao preço de cada unidade do item.</p>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primaria"><i class="bi bi-check-lg me-1"></i> Salvar</button>
+    <a class="btn btn-link" asp-action="Index">Cancelar</a>
+  </div>
+</form>

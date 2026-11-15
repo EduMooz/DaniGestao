@@ -9,10 +9,10 @@ using Microsoft.EntityFrameworkCore;
 namespace DaniGestao.Controllers;
 
 /// <summary>Pedidos: itens, entrega/retirada, andamento e pagamentos.</summary>
-public class PedidosController(PapelariaContext db) : BaseController
+public class PedidosController(PapelariaContext db, IConfiguration config, IWebHostEnvironment env) : BaseController
 {
     private const string CamposEditaveis =
-        "ClienteId,DataPedido,DataEntrega,FormaEntrega,EnderecoEntrega,CondicaoPagamento,Status,Observacoes,Itens,Materiais";
+        "ClienteId,DataPedido,DataEntrega,FormaEntrega,EnderecoEntrega,ValorFrete,CondicaoPagamento,Status,Observacoes,Itens,Materiais";
 
     private static readonly CultureInfo PtBR = CultureInfo.GetCultureInfo("pt-BR");
     private static string Real(decimal valor) => valor.ToString("C", PtBR);
@@ -189,6 +189,7 @@ public class PedidosController(PapelariaContext db) : BaseController
         pedido.DataEntrega = dados.DataEntrega;
         pedido.FormaEntrega = dados.FormaEntrega;
         pedido.EnderecoEntrega = dados.EnderecoEntrega;
+        pedido.ValorFrete = dados.ValorFrete;
         pedido.CondicaoPagamento = dados.CondicaoPagamento;
         pedido.Status = dados.Status;
         pedido.Observacoes = dados.Observacoes;
@@ -275,6 +276,37 @@ public class PedidosController(PapelariaContext db) : BaseController
         return VoltarPara(returnUrl, nameof(Detalhes), new { id });
     }
 
+    /// <summary>Muda só a data de entrega (prazo), sem abrir a edição completa. Anota a mudança nas observações.</summary>
+    [HttpPost]
+    public async Task<IActionResult> AlterarEntrega(int id, DateTime? novaData, string? motivo, string? returnUrl)
+    {
+        var pedido = await db.Pedidos.FindAsync(id);
+        if (pedido is null) return NotFound();
+
+        if (novaData is null)
+            Erro("Escolha a nova data de entrega.");
+        else if (novaData.Value.Date < pedido.DataPedido.Date)
+            Erro($"A nova data não pode ser antes da data do pedido ({pedido.DataPedido:dd/MM/yyyy}).");
+        else if (novaData.Value.Date == pedido.DataEntrega.Date)
+            Aviso("A data escolhida é a mesma de antes. Nada mudou.");
+        else
+        {
+            var anterior = pedido.DataEntrega;
+            pedido.DataEntrega = novaData.Value.Date;
+
+            // Registro da mudança nas observações (ex.: "14/11: prazo alterado de 20/11 para 25/11 — cliente pediu")
+            var registro = $"{DateTime.Today:dd/MM}: prazo alterado de {anterior:dd/MM/yyyy} para {pedido.DataEntrega:dd/MM/yyyy}"
+                           + (string.IsNullOrWhiteSpace(motivo) ? "" : $" — {motivo.Trim()}");
+            var observacoes = string.IsNullOrWhiteSpace(pedido.Observacoes) ? registro : $"{pedido.Observacoes}\n{registro}";
+            pedido.Observacoes = observacoes.Length > 500 ? observacoes[^500..] : observacoes;
+
+            await db.SaveChangesAsync();
+            Sucesso($"Pedido #{id}: entrega alterada para {pedido.DataEntrega:dddd, dd/MM/yyyy}.");
+        }
+
+        return VoltarPara(returnUrl, nameof(Detalhes), new { id });
+    }
+
     [HttpPost]
     public async Task<IActionResult> Cancelar(int id)
     {
@@ -302,11 +334,145 @@ public class PedidosController(PapelariaContext db) : BaseController
         if (devolveu)
             await MovimentarEstoque(pedido.Materiais, +1, pedido.Id);
 
-        db.Pedidos.Remove(pedido); // itens, pagamentos e lista de materiais são excluídos junto (cascata)
+        db.Pedidos.Remove(pedido); // itens, pagamentos, materiais e fotos são excluídos junto (cascata)
         await db.SaveChangesAsync();
+
+        // Apaga do disco a pasta com as fotos do pedido
+        var pasta = PastaDoPedido(id);
+        if (Directory.Exists(pasta))
+            Directory.Delete(pasta, recursive: true);
+
         Sucesso($"Pedido #{id} excluído." + (devolveu ? " Os materiais voltaram para o estoque." : ""));
 
         return RedirectToAction(nameof(Index));
+    }
+
+    // ==========================================================
+    // Orçamento (página para baixar em PDF e mandar no WhatsApp)
+    // ==========================================================
+
+    // GET /Pedidos/Orcamento/5
+    public async Task<IActionResult> Orcamento(int id)
+    {
+        var pedido = await CarregarPedido(id);
+        if (pedido is null) return NotFound();
+
+        ViewBag.Atelier = config.GetSection("Atelier");
+        ViewBag.ValidadeDias = config.GetValue("Atelier:ValidadeOrcamentoDias", 7);
+        return View(pedido);
+    }
+
+    // ==========================================================
+    // Fotos da arte / arquivos do pedido
+    // ==========================================================
+
+    private static readonly Dictionary<string, string> TiposPermitidos = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png",
+        [".webp"] = "image/webp", [".gif"] = "image/gif", [".pdf"] = "application/pdf"
+    };
+    private const long TamanhoMaximo = 10 * 1024 * 1024; // 10 MB por arquivo
+
+    /// <summary>Pasta onde ficam as fotos do pedido (fora do wwwroot: só abre com login).</summary>
+    private string PastaDoPedido(int pedidoId) => Path.Combine(env.ContentRootPath, "Arquivos", "pedidos", pedidoId.ToString());
+
+    [HttpPost]
+    [RequestSizeLimit(110_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 110_000_000)]
+    public async Task<IActionResult> EnviarArquivos(int id, List<IFormFile> arquivos, TipoArquivo tipo, string? descricao)
+    {
+        var pedido = await db.Pedidos.FindAsync(id);
+        if (pedido is null) return NotFound();
+
+        if (arquivos is null || arquivos.Count == 0)
+        {
+            Erro("Escolha pelo menos uma foto ou arquivo para enviar.");
+            return RedirectToAction(nameof(Detalhes), new { id });
+        }
+
+        var pasta = PastaDoPedido(id);
+        Directory.CreateDirectory(pasta);
+        var enviados = 0;
+        var recusados = new List<string>();
+
+        foreach (var arquivo in arquivos)
+        {
+            var extensao = Path.GetExtension(arquivo.FileName);
+            if (!TiposPermitidos.TryGetValue(extensao, out var contentType))
+            {
+                recusados.Add($"{arquivo.FileName} (tipo não aceito)");
+                continue;
+            }
+            if (arquivo.Length == 0 || arquivo.Length > TamanhoMaximo)
+            {
+                recusados.Add($"{arquivo.FileName} (maior que 10 MB)");
+                continue;
+            }
+
+            var nomeSalvo = $"{Guid.NewGuid():N}{extensao.ToLowerInvariant()}";
+            await using (var destino = System.IO.File.Create(Path.Combine(pasta, nomeSalvo)))
+                await arquivo.CopyToAsync(destino);
+
+            db.ArquivosPedido.Add(new ArquivoPedido
+            {
+                PedidoId = id,
+                NomeArquivo = nomeSalvo,
+                NomeOriginal = Path.GetFileName(arquivo.FileName),
+                ContentType = contentType,
+                Tamanho = arquivo.Length,
+                Tipo = tipo,
+                Descricao = string.IsNullOrWhiteSpace(descricao) ? null : descricao.Trim(),
+                EnviadoEm = DateTime.Now
+            });
+            enviados++;
+        }
+        await db.SaveChangesAsync();
+
+        if (enviados > 0) Sucesso(enviados == 1 ? "Arquivo enviado!" : $"{enviados} arquivos enviados!");
+        if (recusados.Count > 0) Erro("Não enviados: " + string.Join("; ", recusados) + ". Aceita JPG, PNG, WEBP, GIF ou PDF até 10 MB.");
+
+        return RedirectToAction(nameof(Detalhes), new { id });
+    }
+
+    /// <summary>Mostra a foto/arquivo (só para quem está logado).</summary>
+    // GET /Pedidos/Arquivo/12
+    public async Task<IActionResult> Arquivo(int id)
+    {
+        var arquivo = await db.ArquivosPedido.FindAsync(id);
+        if (arquivo is null) return NotFound();
+
+        var caminho = Path.Combine(PastaDoPedido(arquivo.PedidoId), arquivo.NomeArquivo);
+        if (!System.IO.File.Exists(caminho)) return NotFound();
+
+        return PhysicalFile(caminho, arquivo.ContentType, enableRangeProcessing: true);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> ExcluirArquivo(int id, int arquivoId)
+    {
+        var arquivo = await db.ArquivosPedido.FirstOrDefaultAsync(a => a.Id == arquivoId && a.PedidoId == id);
+        if (arquivo is null) return NotFound();
+
+        var caminho = Path.Combine(PastaDoPedido(id), arquivo.NomeArquivo);
+        if (System.IO.File.Exists(caminho))
+            System.IO.File.Delete(caminho);
+
+        db.ArquivosPedido.Remove(arquivo);
+        await db.SaveChangesAsync();
+        Sucesso("Arquivo excluído.");
+        return RedirectToAction(nameof(Detalhes), new { id });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> AlterarTipoArquivo(int id, int arquivoId, TipoArquivo tipo)
+    {
+        var arquivo = await db.ArquivosPedido.FirstOrDefaultAsync(a => a.Id == arquivoId && a.PedidoId == id);
+        if (arquivo is null) return NotFound();
+
+        arquivo.Tipo = tipo;
+        await db.SaveChangesAsync();
+        Sucesso($"Marcado como \"{tipo.Nome()}\".");
+        return RedirectToAction(nameof(Detalhes), new { id });
     }
 
     // ==========================================================
@@ -362,9 +528,10 @@ public class PedidosController(PapelariaContext db) : BaseController
     private Task<Pedido?> CarregarPedido(int id) =>
         db.Pedidos
             .Include(p => p.Cliente)
-            .Include(p => p.Itens)
+            .Include(p => p.Itens).ThenInclude(i => i.Adicionais)
             .Include(p => p.Pagamentos.OrderBy(pg => pg.Data))
             .Include(p => p.Materiais).ThenInclude(pm => pm.Material)
+            .Include(p => p.Arquivos.OrderByDescending(a => a.EnviadoEm))
             .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Id == id);
 
@@ -374,10 +541,10 @@ public class PedidosController(PapelariaContext db) : BaseController
     /// </summary>
     private async Task<Cliente?> PrepararEValidar(Pedido pedido)
     {
-        // 1) Linhas de item em branco (sem produto e sem preço) são ignoradas
+        // 1) Linhas de item em branco (sem produto, sem preço e sem adicionais) são ignoradas
         var vazias = pedido.Itens
             .Select((item, indice) => (item, indice))
-            .Where(x => string.IsNullOrWhiteSpace(x.item.Produto) && x.item.PrecoUnitario == 0)
+            .Where(x => string.IsNullOrWhiteSpace(x.item.Produto) && x.item.PrecoBase == 0 && x.item.Adicionais.Count == 0)
             .Select(x => x.indice)
             .ToHashSet();
 
@@ -391,6 +558,13 @@ public class PedidosController(PapelariaContext db) : BaseController
 
         if (pedido.Itens.Count == 0)
             ModelState.AddModelError(string.Empty, "Adicione pelo menos um item ao pedido.");
+
+        // Preço de cada unidade = preço base + adicionais (ex.: 90 + nome em dourado 10 = 100)
+        foreach (var item in pedido.Itens)
+        {
+            item.Adicionais = item.Adicionais.Where(a => !string.IsNullOrWhiteSpace(a.Descricao)).ToList();
+            item.PrecoUnitario = item.PrecoBase + item.Adicionais.Sum(a => a.Valor);
+        }
 
         // 2) Erros dos itens viram mensagens no topo ("Item 2: Informe o produto.")
         foreach (var (chave, entrada) in ModelState.Where(e => e.Key.StartsWith("Itens[") && e.Value!.Errors.Count > 0).ToList())
@@ -443,6 +617,7 @@ public class PedidosController(PapelariaContext db) : BaseController
         if (pedido.FormaEntrega == FormaEntrega.Retirada)
         {
             pedido.EnderecoEntrega = null;
+            pedido.ValorFrete = 0; // retirada não tem frete
         }
         else if (string.IsNullOrWhiteSpace(pedido.EnderecoEntrega))
         {
@@ -551,5 +726,9 @@ public class PedidosController(PapelariaContext db) : BaseController
 
         // Materiais do estoque para a lista "Materiais utilizados"
         ViewBag.MateriaisEstoque = await db.Materiais.OrderBy(m => m.Nome).ToListAsync();
+
+        // Catálogo: produtos com preço padrão e adicionais (só os ativos)
+        ViewBag.ProdutosCatalogo = await db.Produtos.Where(p => p.Ativo).OrderBy(p => p.Nome).ToListAsync();
+        ViewBag.AdicionaisCatalogo = await db.Adicionais.Where(a => a.Ativo).OrderBy(a => a.Nome).ToListAsync();
     }
 }

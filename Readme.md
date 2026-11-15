@@ -8,19 +8,22 @@ Foi feito em ASP.NET Core MVC (.NET 10) com banco SQLite e pensado para uso no *
 - ASP.NET Core MVC (.NET 10) com Razor Views
 - Entity Framework Core + SQLite
 - Bootstrap 5 e Bootstrap Icons
-- Chart.js (gráfico do relatório) e ViaCEP (busca de endereço pelo CEP)
+- Chart.js (gráfico do relatório), html2pdf.js (orçamento em PDF) e ViaCEP (busca de endereço pelo CEP)
 
 ## Telas
 
 | Tela | O que faz |
 |---|---|
 | **Login** | Acesso com usuário e senha (a senha fica guardada com hash PBKDF2) |
+| **Agenda** | Calendário do mês com os pedidos pela **data de entrega**, cores por etapa, atrasados em vermelho, ícone de entrega/retirada e lista dos próximos 7 dias |
 | **Painel** | Resumo do dia: atrasados, prontos para entregar, em produção, orçamentos, quanto falta receber, materiais para comprar e totais do mês |
 | **Pedidos** | Lista com filtros (em aberto, atrasados, por status, a receber) e busca por cliente, produto ou personalização |
-| **Novo/Editar pedido** | Cliente, data do pedido, prazo, **vários itens** (produto, quantidade, personalização, preço), **materiais utilizados** (do estoque, com quantidade), **entrega ou retirada** com endereço, condição de pagamento e status |
-| **Detalhes do pedido** | Linha do tempo, itens, dados da entrega, **recebimentos** (entrada, restante...), mensagem pronta no WhatsApp |
+| **Novo/Editar pedido** | Cliente, data do pedido, prazo, **vários itens** (produto do **catálogo** com preço padrão, quantidade, personalização, preço base e **adicionais**), **materiais utilizados** (do estoque, com quantidade), **entrega ou retirada** com endereço e **valor do frete**, condição de pagamento e status |
+| **Detalhes do pedido** | Linha do tempo, **mudar a data de entrega** (fica anotado nas observações), itens e adicionais, dados da entrega, **recebimentos** (entrada, restante...), **fotos da arte** (referência, rascunhos, arte aprovada), materiais, mensagem pronta no WhatsApp |
+| **Orçamento em PDF** | Documento A4 com a marca do atelier, itens, adicionais, total, condição de pagamento, prazo e arte aprovada; botão para **baixar o PDF** e abrir o WhatsApp da cliente com a mensagem pronta |
 | **Clientes** | Cadastro com WhatsApp, CPF (validado), CEP (preenche o endereço automaticamente pelo ViaCEP), endereço, aniversário, observações e marcação de **cliente recorrente**; histórico e quanto cada cliente deve |
-| **Estoque** | Materiais controlados por **unidade, peso (kg) ou metragem (m)**, com decimais; preço informado **pelo valor unitário** (calcula o total) **ou pelo valor total** (calcula o unitário); alertas "comprar" e "esgotado"; entrada (+) e saída (−) |
+| **Catálogo** | Produtos com **preço padrão** e **adicionais** (incrementos, ex.: nome em dourado, embalagem para presente) — a Dani cadastra, edita, desativa e exclui |
+| **Estoque** | Materiais controlados por **unidade, peso (kg) ou metragem (m)**, com decimais; preço informado **pelo valor unitário** (calcula o total) **ou pelo valor total** (calcula o unitário); **frete da compra opcional** (dividido pela quantidade e somado ao custo de cada unidade); alertas "comprar" e "esgotado"; entrada (+) e saída (−) |
 | **Histórico do estoque** | Todas as entradas e saídas de cada material (cadastro, compra, uso avulso, ajuste, baixa e devolução de pedido), com data, quantidade, saldo, valor e pedido relacionado; filtros por material, tipo e período |
 | **Relatório do mês** | Vendido, recebido, custo dos materiais usados, sobra estimada, ticket médio, recebimentos por forma de pagamento, produtos mais vendidos, melhores clientes, materiais mais usados e gráfico dos últimos 6 meses; pode ser impresso ou salvo em PDF |
 
@@ -47,12 +50,26 @@ Para cliente que **não é recorrente**, o sistema também **não deixa cadastra
 
 | Número | Cálculo |
 |---|---|
-| Vendido | Soma dos pedidos **feitos no mês** que saíram do Orçamento e não foram cancelados |
+| Vendido | Soma dos pedidos **feitos no mês** que saíram do Orçamento e não foram cancelados (inclui o frete) |
 | Recebido | Soma dos pagamentos com **data no mês** (de qualquer pedido) |
-| Custo dos materiais | Baixas de pedido − devoluções no mês (quantidade × valor unitário na época) |
-| Sobra estimada | Vendido − custo dos materiais (não inclui outros gastos) |
+| Custo dos materiais | Baixas de pedido − devoluções no mês (quantidade × custo unitário com frete, na época) |
+| Sobra estimada | Vendido − fretes cobrados − custo dos materiais (não inclui outros gastos) |
 | Compras de material | Entradas manuais + quantidade inicial de materiais cadastrados no mês |
 | Ticket médio | Vendido ÷ número de pedidos confirmados |
+
+## Catálogo e adicionais
+
+- No pedido, o campo **Produto** sugere os produtos do catálogo; ao escolher um, o **preço padrão** é preenchido (pode ser alterado).
+- Cada item pode ter **adicionais do catálogo** (marcar) ou **adicionais avulsos** (escrever descrição e valor). O valor é somado ao preço de **cada unidade**.
+- O pedido guarda uma **cópia** do nome e do preço: mudar ou excluir um produto/adicional do catálogo não altera pedidos já feitos.
+- Produto ou adicional **inativo** some do formulário do pedido, mas continua no cadastro.
+
+## Orçamento em PDF e fotos da arte
+
+- Na tela do pedido, **Orçamento (PDF)** abre o documento. **Baixar PDF** gera o arquivo (html2pdf.js); **Abrir WhatsApp da cliente** abre a conversa com a mensagem pronta — é só anexar o PDF. Sem internet, use **Imprimir → Salvar como PDF**.
+- Os dados do atelier no orçamento (nome, WhatsApp, Instagram, e-mail, cidade, chave Pix e validade) ficam em `appsettings.json`, na seção `Atelier`.
+- **Fotos da arte**: JPG, PNG, WEBP, GIF ou PDF (até 10 MB cada), marcadas como referência, rascunho, arte aprovada ou outro. A arte aprovada aparece no orçamento.
+- As fotos ficam na pasta `DaniGestao/Arquivos/pedidos/{número do pedido}`, **fora do `wwwroot`** (só abrem com login) e **fora do GitHub** (`.gitignore`). Ao excluir o pedido, a pasta é apagada.
 
 ## Como rodar (Visual Studio)
 
@@ -68,7 +85,7 @@ Para cliente que **não é recorrente**, o sistema também **não deixa cadastra
 
 - **SQLite**: o arquivo `dani-gestao.db` é criado sozinho na pasta `DaniGestao` na primeira execução.
 - Rodando pelo Visual Studio (modo *Development*), o sistema carrega **dados fictícios** de clientes, pedidos e materiais, úteis para os prints do relatório. Para começar vazio, mude `CarregarDadosDeExemplo` para `false` em `appsettings.Development.json` e apague o `dani-gestao.db`.
-- O banco é criado com `EnsureCreated()`. Colunas e tabelas novas de versões mais recentes (CPF, CEP, valor e medida do material, materiais do pedido, histórico do estoque) são acrescentadas automaticamente na inicialização por `DbInicializador.AtualizarEsquema`, **sem apagar os dados**.
+- O banco é criado com `EnsureCreated()`. Colunas e tabelas novas de versões mais recentes (CPF, CEP, valor, medida e frete do material, frete do pedido, materiais do pedido, histórico do estoque, catálogo, adicionais e fotos) são acrescentadas automaticamente na inicialização por `DbInicializador.AtualizarEsquema`, **sem apagar os dados**.
 
 ## Modelagem de dados
 
@@ -77,7 +94,7 @@ Cliente  (Id, Nome, Telefone, Cpf, Email, Cep, Endereco, Cidade, Aniversario, Re
    │ 1
    │
    │ N
-Pedido   (Id, ClienteId, DataPedido, DataEntrega, FormaEntrega, EnderecoEntrega,
+Pedido   (Id, ClienteId, DataPedido, DataEntrega, FormaEntrega, EnderecoEntrega, ValorFrete,
           CondicaoPagamento, Status, Observacoes, EstoqueBaixado)
    │ 1                              │ 1
    │ N                              │ N
@@ -86,14 +103,20 @@ ItemPedido (Id, PedidoId, Produto,  Pagamento (Id, PedidoId, Data, Valor,
             Personalizacao,
             PrecoUnitario)
 
-Material (Id, Nome, Categoria, TipoMedida, QuantidadeAtual, QuantidadeMinima, ValorUnitario, Observacoes, AtualizadoEm)
+ItemAdicional (Id, ItemPedidoId, Descricao, Valor)      → adicionais de cada item (ItemPedido 1 ── N)
+ArquivoPedido (Id, PedidoId, NomeArquivo, NomeOriginal, ContentType, Tamanho, Tipo, Descricao, EnviadoEm)
+                                                        → fotos da arte (Pedido 1 ── N)
+Produto (Id, Nome, Categoria, PrecoPadrao, Descricao, Ativo)   → catálogo
+AdicionalCatalogo (Id, Nome, Valor, Ativo)                     → catálogo de adicionais (tabela "Adicionais")
+
+Material (Id, Nome, Categoria, TipoMedida, QuantidadeAtual, QuantidadeMinima, ValorUnitario, ValorFrete, FretePorUnidade, Observacoes, AtualizadoEm)
 PedidoMaterial (Id, PedidoId, MaterialId, Quantidade)   → materiais usados em cada pedido (Pedido N ── N Material)
 MovimentacaoEstoque (Id, MaterialId, Data, Tipo, Quantidade, SaldoDepois, ValorUnitario, PedidoId, Observacao)
                                                         → histórico de entradas e saídas (Material 1 ── N)
 Usuario  (Id, Nome, Login, SenhaHash)
 ```
 
-Valores **calculados** (não ficam no banco): total do pedido = soma de quantidade × preço dos itens; valor pago = soma dos pagamentos; falta = total − pago; entrada necessária = depende da condição (100%, 50% ou 0%).
+Valores **calculados** (não ficam no banco): preço de cada unidade = preço base + adicionais (fica gravado em `PrecoUnitario`); total do pedido = soma de quantidade × preço dos itens + frete; custo do material = valor unitário + frete da compra ÷ quantidade; valor pago = soma dos pagamentos; falta = total − pago; entrada necessária = depende da condição (100%, 50% ou 0%).
 
 **Status do pedido:** Orçamento → Elaboração de arte → Em produção → Pronto → Entregue (ou Cancelado).
 
@@ -104,14 +127,16 @@ DaniGestao/
 ├── Program.cs              → configuração (banco, login, cultura pt-BR, rotas)
 ├── appsettings.json        → conexão do banco e usuário inicial
 ├── Models/                 → Cliente, Pedido, ItemPedido, Pagamento, Material, PedidoMaterial,
-│                             MovimentacaoEstoque, Usuario, enums e validações (CPF/CEP)
+│                             MovimentacaoEstoque, Produto, AdicionalCatalogo, ItemAdicional,
+│                             ArquivoPedido, Usuario, enums e validações (CPF/CEP)
 ├── Data/                   → PapelariaContext (EF Core) e DbInicializador (dados iniciais
 │                             e atualização do banco sem perder dados)
 ├── Servicos/               → SenhaHelper (hash da senha), WhatsApp (links com mensagem pronta)
 │                             e HistoricoEstoque (registro das movimentações)
-├── Controllers/            → Conta, Painel, Pedidos, Clientes, Estoque, Relatorios
+├── Controllers/            → Conta, Painel, Agenda, Pedidos, Clientes, Catalogo, Estoque, Relatorios
 ├── Views/                  → telas (Razor + Bootstrap 5)
-└── wwwroot/                → css/site.css, js/site.js, js/pedido-form.js
+├── Arquivos/               → fotos dos pedidos (criada sozinha, fora do GitHub)
+└── wwwroot/                → css/site.css, css/orcamento.css, js/site.js, js/pedido-form.js
 ```
 
 ## Identidade visual

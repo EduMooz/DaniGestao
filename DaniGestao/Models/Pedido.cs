@@ -31,6 +31,11 @@ public class Pedido
     [StringLength(250, ErrorMessage = "Máximo de 250 caracteres.")]
     public string? EnderecoEntrega { get; set; }
 
+    /// <summary>Frete cobrado da cliente (só quando é entrega). Entra no total do pedido.</summary>
+    [Display(Name = "Valor do frete (R$)")]
+    [Range(0.0, 100000.0, ErrorMessage = "Valor do frete inválido.")]
+    public decimal ValorFrete { get; set; }
+
     [Display(Name = "Condição de pagamento")]
     public CondicaoPagamento CondicaoPagamento { get; set; } = CondicaoPagamento.Antecipado;
 
@@ -45,6 +50,9 @@ public class Pedido
 
     public List<Pagamento> Pagamentos { get; set; } = [];
 
+    /// <summary>Fotos da arte, rascunhos e referências da cliente.</summary>
+    public List<ArquivoPedido> Arquivos { get; set; } = [];
+
     /// <summary>Materiais do estoque usados neste pedido.</summary>
     public List<PedidoMaterial> Materiais { get; set; } = [];
 
@@ -53,7 +61,11 @@ public class Pedido
 
     // ---- Campos calculados (não vão para o banco) ----
 
-    [NotMapped] public decimal ValorTotal => Itens.Sum(i => i.Subtotal);
+    /// <summary>Soma dos itens (sem frete).</summary>
+    [NotMapped] public decimal ValorItens => Itens.Sum(i => i.Subtotal);
+
+    /// <summary>Total do pedido = itens + frete.</summary>
+    [NotMapped] public decimal ValorTotal => ValorItens + ValorFrete;
 
     [NotMapped] public decimal ValorPago => Pagamentos.Sum(p => p.Valor);
 

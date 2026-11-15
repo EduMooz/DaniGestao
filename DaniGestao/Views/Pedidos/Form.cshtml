@@ -8,6 +8,7 @@
     var pagamentoForma = ViewBag.PagamentoForma as FormaPagamento? ?? FormaPagamento.Pix;
     var itens = Model.Itens.Count > 0 ? Model.Itens : new List<ItemPedido> { new() };
     var materiaisEstoque = ViewBag.MateriaisEstoque as List<Material> ?? new List<Material>();
+    var produtosCatalogo = ViewBag.ProdutosCatalogo as List<Produto> ?? new List<Produto>();
     var materiaisPedido = Model.Materiais.Count > 0 ? Model.Materiais : new List<PedidoMaterial> { new() };
     var ptBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
 }
@@ -68,53 +69,35 @@ else
         <section class="paper-card mb-4">
           <div class="d-flex justify-content-between align-items-center mb-3">
             <h2 class="block-title mb-0"><span class="passo">2</span> O que é</h2>
-            <button type="button" class="btn btn-outline-ink btn-sm" id="btnAddItem"><i class="bi bi-plus-lg me-1"></i> Adicionar item</button>
+            <div class="d-flex gap-2">
+              <a class="btn btn-link btn-sm" asp-controller="Catalogo" asp-action="Index" target="_blank" title="Abrir o catálogo em outra aba"><i class="bi bi-journal-bookmark"></i> Catálogo</a>
+              <button type="button" class="btn btn-outline-ink btn-sm" id="btnAddItem"><i class="bi bi-plus-lg me-1"></i> Adicionar item</button>
+            </div>
           </div>
 
-          <div class="table-responsive">
-            <table class="table table-itens align-middle mb-0">
-              <thead>
-                <tr>
-                  <th style="width: 28%">Produto</th>
-                  <th style="width: 9%">Qtd.</th>
-                  <th>Personalização (nome, cores, tema...)</th>
-                  <th style="width: 14%">Preço unit.</th>
-                  <th style="width: 12%" class="text-end">Subtotal</th>
-                  <th style="width: 44px"></th>
-                </tr>
-              </thead>
-              <tbody id="itens">
-                @for (var i = 0; i < itens.Count; i++)
-                {
-                  var item = itens[i];
-                  <tr class="item-linha">
-                    <td><input name="Itens[@i].Produto" value="@item.Produto" class="form-control" list="produtosSugeridos" placeholder="Ex.: Planner Permanente" data-campo="Produto"></td>
-                    <td><input name="Itens[@i].Quantidade" value="@item.Quantidade" type="number" min="1" class="form-control text-center" data-campo="Quantidade" data-calc></td>
-                    <td><input name="Itens[@i].Personalizacao" value="@item.Personalizacao" class="form-control" placeholder="Ex.: nome &quot;Ana&quot; em dourado, capa floral" data-campo="Personalizacao"></td>
-                    <td><input name="Itens[@i].PrecoUnitario" value="@item.PrecoUnitario.ToString("0.00")" type="text" inputmode="decimal" class="form-control text-end" data-campo="PrecoUnitario" data-dinheiro data-calc></td>
-                    <td class="text-end fw-bold text-nowrap" data-subtotal>@item.Subtotal.ToString("C")</td>
-                    <td><button type="button" class="btn btn-icon-round btn-sm" data-remover title="Remover item"><i class="bi bi-trash"></i></button></td>
-                  </tr>
-                }
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colspan="4" class="text-end">Total do pedido</td>
-                  <td class="text-end text-nowrap total-pedido" id="totalPedido">@Model.ValorTotal.ToString("C")</td>
-                  <td></td>
-                </tr>
-              </tfoot>
-            </table>
+          <div id="itens">
+            @foreach (var item in itens)
+            {
+              <partial name="_ItemCard" model="item" />
+            }
           </div>
-          <datalist id="produtosSugeridos">
-            <option value="Planner Permanente"></option>
-            <option value="Devocional Permanente"></option>
-            <option value="365 Mensagens de Afeto"></option>
-            <option value="Agenda Diária"></option>
-            <option value="Caderno Personalizado"></option>
-            <option value="Etiquetas Personalizadas"></option>
+
+          <div class="total-itens">
+            <small class="text-muted-ink fw-normal" id="detalheTotal"></small>
+            <span>Total do pedido</span>
+            <strong class="total-pedido" id="totalPedido">@Model.ValorTotal.ToString("C")</strong>
+          </div>
+
+          <datalist id="produtosCatalogo">
+            @foreach (var p in produtosCatalogo)
+            {
+              <option value="@p.Nome" data-preco="@p.PrecoPadrao.ToString(System.Globalization.CultureInfo.InvariantCulture)">@(string.IsNullOrWhiteSpace(p.Categoria) ? "" : p.Categoria + " · ")@p.PrecoPadrao.ToString("C")</option>
+            }
           </datalist>
-          <p class="text-muted-ink small mt-2 mb-0"><i class="bi bi-info-circle"></i> Linhas em branco são ignoradas. Use vírgula nos centavos (ex.: 92,50).</p>
+          <p class="text-muted-ink small mt-2 mb-0">
+            <i class="bi bi-info-circle"></i> Ao escolher um produto do catálogo, o preço padrão é preenchido (dá para mudar).
+            Os adicionais são somados ao preço de cada unidade. Itens em branco são ignorados.
+          </p>
         </section>
 
         <!-- 3. Materiais utilizados -->
@@ -197,11 +180,19 @@ else
               <label class="btn btn-opcao" for="@id"><i class="bi @forma.Icone() me-1"></i> @(forma == FormaEntrega.Entrega ? "Entrega" : "Retirada no atelier")</label>
             }
           </div>
-          <div id="blocoEndereco" class="@(Model.FormaEntrega == FormaEntrega.Entrega ? "" : "d-none")">
-            <label asp-for="EnderecoEntrega" class="form-label"></label>
-            <input asp-for="EnderecoEntrega" class="form-control" id="campoEndereco" placeholder="Rua, número, bairro, cidade">
-            <small class="text-muted-ink" id="dicaEndereco">Se ficar em branco, usa o endereço do cadastro do cliente.</small>
-            <span asp-validation-for="EnderecoEntrega" class="text-danger small d-block"></span>
+          <div id="blocoEndereco" class="row g-3 @(Model.FormaEntrega == FormaEntrega.Entrega ? "" : "d-none")">
+            <div class="col-md-9">
+              <label asp-for="EnderecoEntrega" class="form-label"></label>
+              <input asp-for="EnderecoEntrega" class="form-control" id="campoEndereco" placeholder="Rua, número, bairro, cidade">
+              <small class="text-muted-ink" id="dicaEndereco">Se ficar em branco, usa o endereço do cadastro do cliente.</small>
+              <span asp-validation-for="EnderecoEntrega" class="text-danger small d-block"></span>
+            </div>
+            <div class="col-md-3">
+              <label asp-for="ValorFrete" class="form-label"></label>
+              <input asp-for="ValorFrete" class="form-control text-end" id="campoFrete" type="text" inputmode="decimal" placeholder="0,00" data-dinheiro>
+              <small class="text-muted-ink">Entra no total do pedido.</small>
+              <span asp-validation-for="ValorFrete" class="text-danger small d-block"></span>
+            </div>
           </div>
         </section>
 
@@ -279,14 +270,7 @@ else
 
   <!-- Modelo de linha usado pelo botão "Adicionar item" -->
   <template id="modeloItem">
-    <tr class="item-linha">
-      <td><input class="form-control" list="produtosSugeridos" placeholder="Ex.: Planner Permanente" data-campo="Produto"></td>
-      <td><input type="number" min="1" value="1" class="form-control text-center" data-campo="Quantidade" data-calc></td>
-      <td><input class="form-control" placeholder="Ex.: nome &quot;Ana&quot; em dourado, capa floral" data-campo="Personalizacao"></td>
-      <td><input type="text" inputmode="decimal" value="0,00" class="form-control text-end" data-campo="PrecoUnitario" data-dinheiro data-calc></td>
-      <td class="text-end fw-bold text-nowrap" data-subtotal>R$ 0,00</td>
-      <td><button type="button" class="btn btn-icon-round btn-sm" data-remover title="Remover item"><i class="bi bi-trash"></i></button></td>
-    </tr>
+    <partial name="_ItemCard" model="new ItemPedido()" />
   </template>
 
   <!-- Modelo de linha usado pelo botão "Adicionar material" -->

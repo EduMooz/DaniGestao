@@ -52,6 +52,7 @@ public class RelatoriosController(PapelariaContext db) : BaseController
             MesAtual = inicio.Year == hoje.Year && inicio.Month == hoje.Month,
 
             Vendido = confirmados.Sum(p => p.ValorTotal),
+            FretesCobrados = confirmados.Sum(p => p.ValorFrete),
             QuantidadePedidos = confirmados.Count,
             PedidosEntregues = doMes.Count(p => p.Status == StatusPedido.Entregue),
             PedidosCancelados = doMes.Count(p => p.Status == StatusPedido.Cancelado),

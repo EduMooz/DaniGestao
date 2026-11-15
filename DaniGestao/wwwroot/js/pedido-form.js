@@ -15,6 +15,8 @@
   const dicaEndereco = document.getElementById("dicaEndereco");
   const campoPagamento = document.getElementById("pagamentoValor");
   const campoStatus = document.getElementById("campoStatus");
+  const campoFrete = document.getElementById("campoFrete");
+  const detalheTotal = document.getElementById("detalheTotal");
   const avisoStatus = document.getElementById("avisoStatus");
   const jaPago = parseFloat(form.dataset.jaPago || "0") || 0; // pagamentos já registrados (edição)
   const clientes = window.clientesInfo || {};
@@ -29,14 +31,46 @@
     return isNaN(n) ? 0 : n;
   };
 
-  // ---------- Itens ----------
-  const linhas = () => [...corpo.querySelectorAll("tr.item-linha")];
+  // ---------- Itens (cartões com produto, preço base e adicionais) ----------
+  const linhas = () => [...corpo.querySelectorAll(".item-card")];
+  const dinheiroTexto = (v) => v.toFixed(2).replace(".", ",");
 
-  // Renomeia os campos para Itens[0].Produto, Itens[1].Produto... (o ASP.NET monta a lista assim)
+  // Preço padrão dos produtos do catálogo (datalist #produtosCatalogo)
+  const precosCatalogo = {};
+  document.querySelectorAll("#produtosCatalogo option").forEach((op) => {
+    precosCatalogo[op.value.trim().toLowerCase()] = parseFloat(op.dataset.preco || "0");
+  });
+
+  // Lista os adicionais marcados/escritos de um item: [{ descricao, valor }]
+  const adicionaisDoItem = (card) => {
+    const lista = [];
+    card.querySelectorAll("[data-adicional]:checked").forEach((chk) => {
+      lista.push({ descricao: chk.dataset.descricao, valor: parseFloat(chk.dataset.valor || "0") });
+    });
+    card.querySelectorAll(".avulso-linha").forEach((linha) => {
+      const descricao = linha.querySelector("[data-avulso-desc]").value.trim();
+      const valor = numero(linha.querySelector("[data-avulso-valor]").value);
+      if (descricao) lista.push({ descricao, valor });
+    });
+    return lista;
+  };
+
+  // Dá nome aos campos: Itens[0].Produto, Itens[0].Adicionais[0].Descricao... (o ASP.NET monta a lista assim)
   const reindexar = () => {
-    linhas().forEach((tr, i) => {
-      tr.querySelectorAll("[data-campo]").forEach((campo) => {
+    linhas().forEach((card, i) => {
+      card.querySelectorAll("[data-campo]").forEach((campo) => {
         campo.name = `Itens[${i}].${campo.dataset.campo}`;
+      });
+      const escondidos = card.querySelector("[data-hidden-adicionais]");
+      escondidos.innerHTML = "";
+      adicionaisDoItem(card).forEach((ad, j) => {
+        [["Descricao", ad.descricao], ["Valor", dinheiroTexto(ad.valor)]].forEach(([campo, valor]) => {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = `Itens[${i}].Adicionais[${j}].${campo}`;
+          input.value = valor;
+          escondidos.appendChild(input);
+        });
       });
     });
   };
@@ -44,15 +78,51 @@
   let total = 0;
   const recalcular = () => {
     total = 0;
-    linhas().forEach((tr) => {
-      const qtd = parseInt(tr.querySelector('[data-campo="Quantidade"]').value, 10) || 0;
-      const preco = numero(tr.querySelector('[data-campo="PrecoUnitario"]').value);
-      const subtotal = qtd * preco;
+    linhas().forEach((card) => {
+      const qtd = parseInt(card.querySelector('[data-campo="Quantidade"]').value, 10) || 0;
+      const base = numero(card.querySelector('[data-campo="PrecoBase"]').value);
+      const extras = adicionaisDoItem(card).reduce((soma, ad) => soma + ad.valor, 0);
+      const unitario = base + extras;
+      const subtotal = qtd * unitario;
       total += subtotal;
-      tr.querySelector("[data-subtotal]").textContent = brl(subtotal);
+      card.querySelector("[data-subtotal]").textContent = brl(subtotal);
+      card.querySelector("[data-preco-unit]").textContent = extras > 0
+        ? `${brl(base)} + ${brl(extras)} = ${brl(unitario)}/un`
+        : `${brl(unitario)}/un`;
     });
+
+    // Frete só conta quando é entrega
+    const ehEntrega = form.querySelector("[data-entrega]:checked")?.value === "Entrega";
+    const frete = ehEntrega && campoFrete ? numero(campoFrete.value) : 0;
+    if (detalheTotal) detalheTotal.textContent = frete > 0 ? `itens ${brl(total)} + frete ${brl(frete)}` : "";
+    total += frete;
     totalEl.textContent = brl(total);
     atualizarRegra();
+  };
+
+  // Produto do catálogo escolhido → preenche o preço padrão (se o preço estava vazio ou era o do produto anterior)
+  const aplicarProdutoCatalogo = (campoProduto) => {
+    const card = campoProduto.closest(".item-card");
+    const campoPreco = card.querySelector('[data-campo="PrecoBase"]');
+    const preco = precosCatalogo[campoProduto.value.trim().toLowerCase()];
+    if (preco === undefined) return;
+    const atual = numero(campoPreco.value);
+    const anteriorAutomatico = parseFloat(campoPreco.dataset.precoAuto || "NaN");
+    if (atual === 0 || atual === anteriorAutomatico) {
+      campoPreco.value = dinheiroTexto(preco);
+      campoPreco.dataset.precoAuto = String(preco);
+      recalcular();
+    }
+  };
+
+  const novoAvulso = () => {
+    const div = document.createElement("div");
+    div.className = "avulso-linha";
+    div.innerHTML = `
+      <input class="form-control form-control-sm" placeholder="Ex.: fita de cetim extra" data-avulso-desc>
+      <input class="form-control form-control-sm text-end" inputmode="decimal" placeholder="0,00" data-avulso-valor data-calc>
+      <button type="button" class="btn btn-icon-round btn-sm" data-remover-avulso title="Remover adicional"><i class="bi bi-x"></i></button>`;
+    return div;
   };
 
   document.getElementById("btnAddItem").addEventListener("click", () => {
@@ -63,21 +133,50 @@
   });
 
   corpo.addEventListener("click", (e) => {
-    const botao = e.target.closest("[data-remover]");
-    if (!botao) return;
-    const tr = botao.closest("tr");
-    if (linhas().length > 1) {
-      tr.remove();
-    } else {
-      // Última linha: só limpa
-      tr.querySelectorAll("input").forEach((i) => (i.value = i.dataset.campo === "Quantidade" ? "1" : ""));
+    const remover = e.target.closest("[data-remover]");
+    if (remover) {
+      const card = remover.closest(".item-card");
+      if (linhas().length > 1) {
+        card.remove();
+      } else {
+        // Último item: só limpa
+        card.querySelectorAll("[data-campo]").forEach((c) => (c.value = c.dataset.campo === "Quantidade" ? "1" : ""));
+        card.querySelectorAll("[data-adicional]").forEach((c) => (c.checked = false));
+        card.querySelector("[data-avulsos]").innerHTML = "";
+      }
+      reindexar();
+      recalcular();
+      return;
     }
-    reindexar();
-    recalcular();
+
+    const addAvulso = e.target.closest("[data-add-avulso]");
+    if (addAvulso) {
+      const lista = addAvulso.closest(".item-card").querySelector("[data-avulsos]");
+      const linha = novoAvulso();
+      lista.appendChild(linha);
+      linha.querySelector("[data-avulso-desc]").focus();
+      return;
+    }
+
+    const removerAvulso = e.target.closest("[data-remover-avulso]");
+    if (removerAvulso) {
+      removerAvulso.closest(".avulso-linha").remove();
+      recalcular();
+    }
   });
 
   corpo.addEventListener("input", (e) => {
     if (e.target.matches("[data-calc]")) recalcular();
+  });
+  corpo.addEventListener("change", (e) => {
+    if (e.target.matches("[data-adicional]")) recalcular();
+    if (e.target.matches('[data-campo="Produto"]')) aplicarProdutoCatalogo(e.target);
+  });
+
+  // Na hora de salvar: dá nome a todos os campos dos itens e adicionais
+  form.addEventListener("submit", () => {
+    reindexar();
+    reindexarMateriais();
   });
 
   // ---------- Entrega ou retirada ----------
@@ -94,7 +193,11 @@
       dicaEndereco.textContent = "Este cliente não tem endereço no cadastro. Preencha o endereço de entrega.";
     }
   };
-  form.querySelectorAll("[data-entrega]").forEach((r) => r.addEventListener("change", atualizarEntrega));
+  form.querySelectorAll("[data-entrega]").forEach((r) => r.addEventListener("change", () => {
+    atualizarEntrega();
+    recalcular();
+  }));
+  campoFrete?.addEventListener("input", () => recalcular());
 
   // ---------- Regra de pagamento ----------
   // Valores do select: 0 = Antecipado, 1 = 50% + 50%, 2 = Pagar depois

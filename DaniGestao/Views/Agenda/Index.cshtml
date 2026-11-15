@@ -1,0 +1,111 @@
+@model AgendaViewModel
+@{
+    ViewData["Title"] = "Agenda de entregas";
+    var mesAtual = new DateTime(Model.Ano, Model.Mes, 1);
+    var anterior = mesAtual.AddMonths(-1);
+    var seguinte = mesAtual.AddMonths(1);
+    var hoje = DateTime.Today;
+    string[] semana = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+    const int maximoPorDia = 4;
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Prazos</p>
+    <h1 class="page-title">Agenda de <em>entregas</em></h1>
+    <p class="text-muted-ink mb-0 mt-1">@Model.TotalNoMes entrega(s) em @Model.NomeMes.ToLower(). Clique num pedido para abrir.</p>
+  </div>
+  <div class="d-flex gap-2 align-items-center flex-wrap">
+    <a class="btn btn-icon-round" asp-action="Index" asp-route-ano="@anterior.Year" asp-route-mes="@anterior.Month" asp-route-entregues="@Model.MostrarEntregues" title="Mês anterior"><i class="bi bi-chevron-left"></i></a>
+    <strong class="agenda-mes">@Model.NomeMes</strong>
+    <a class="btn btn-icon-round" asp-action="Index" asp-route-ano="@seguinte.Year" asp-route-mes="@seguinte.Month" asp-route-entregues="@Model.MostrarEntregues" title="Próximo mês"><i class="bi bi-chevron-right"></i></a>
+    @if (mesAtual.Year != hoje.Year || mesAtual.Month != hoje.Month)
+    {
+      <a class="btn btn-outline-ink btn-sm" asp-action="Index" asp-route-entregues="@Model.MostrarEntregues">Hoje</a>
+    }
+    <a class="btn btn-outline-ink btn-sm" asp-action="Index" asp-route-ano="@Model.Ano" asp-route-mes="@Model.Mes" asp-route-entregues="@(!Model.MostrarEntregues)">
+      <i class="bi @(Model.MostrarEntregues ? "bi-eye-slash" : "bi-eye") me-1"></i>@(Model.MostrarEntregues ? "Esconder entregues" : "Mostrar entregues")
+    </a>
+    <a class="btn btn-primaria" asp-controller="Pedidos" asp-action="Novo"><i class="bi bi-plus-lg me-1"></i> Novo pedido</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-xxl-9">
+    <div class="paper-card p-0 overflow-hidden">
+      <div class="calendario">
+        @foreach (var nome in semana)
+        {
+          <div class="cal-semana">@nome</div>
+        }
+
+        @foreach (var dia in Model.Dias)
+        {
+          var pedidosDoDia = Model.PedidosPorDia.GetValueOrDefault(dia) ?? new List<Pedido>();
+          var foraDoMes = dia.Month != Model.Mes;
+          var classes = $"cal-dia{(foraDoMes ? " fora" : "")}{(dia == hoje ? " hoje" : "")}{(dia.DayOfWeek is DayOfWeek.Sunday ? " domingo" : "")}";
+          <div class="@classes">
+            <div class="cal-numero">
+              <span>@dia.Day</span>
+              @if (pedidosDoDia.Count > 0) { <small>@pedidosDoDia.Count</small> }
+            </div>
+            @foreach (var p in pedidosDoDia.Take(maximoPorDia))
+            {
+              <a class="cal-pedido @p.Status.Css() @(p.Atrasado ? "atrasado" : "")" asp-controller="Pedidos" asp-action="Detalhes" asp-route-id="@p.Id"
+                 title="#@p.Id · @p.Cliente?.Nome · @p.Resumo · @p.Status.Nome() · @p.FormaEntrega.Nome()">
+                <i class="bi @p.FormaEntrega.Icone()"></i>
+                <span>@WhatsApp.PrimeiroNome(p.Cliente?.Nome ?? "")</span>
+                <small>@p.Resumo</small>
+              </a>
+            }
+            @if (pedidosDoDia.Count > maximoPorDia)
+            {
+              <a class="cal-mais" asp-controller="Pedidos" asp-action="Index" asp-route-filtro="todos">+@(pedidosDoDia.Count - maximoPorDia) mais</a>
+            }
+          </div>
+        }
+      </div>
+    </div>
+
+    <div class="cal-legenda">
+      <span><i class="cal-cor status-orcamento"></i> Orçamento</span>
+      <span><i class="cal-cor status-elaboracaoarte"></i> Arte</span>
+      <span><i class="cal-cor status-emproducao"></i> Em produção</span>
+      <span><i class="cal-cor status-pronto"></i> Pronto</span>
+      <span><i class="cal-cor status-entregue"></i> Entregue</span>
+      <span><i class="cal-cor cal-atrasado"></i> Atrasado</span>
+      <span><i class="bi bi-truck"></i> Entrega &nbsp; <i class="bi bi-shop"></i> Retirada</span>
+    </div>
+  </div>
+
+  <div class="col-xxl-3">
+    <section class="paper-card">
+      <h2 class="block-title"><i class="bi bi-calendar-week"></i> Próximos 7 dias <span class="count">@Model.ProximosDias.Count</span></h2>
+      @if (Model.ProximosDias.Count == 0)
+      {
+        <p class="text-muted-ink mb-0"><i class="bi bi-cup-hot"></i> Nenhuma entrega nos próximos dias.</p>
+      }
+      else
+      {
+        <ul class="lista-simples">
+          @foreach (var p in Model.ProximosDias)
+          {
+            var quando = p.Atrasado ? $"atrasado ({p.DataEntrega:dd/MM})"
+                       : p.DiasParaEntrega == 0 ? "hoje"
+                       : p.DiasParaEntrega == 1 ? "amanhã"
+                       : p.DataEntrega.ToString("ddd, dd/MM");
+            <li>
+              <a asp-controller="Pedidos" asp-action="Detalhes" asp-route-id="@p.Id">
+                <span>
+                  @p.Cliente?.Nome
+                  <small>#@p.Id · @p.Resumo · <i class="bi @p.FormaEntrega.Icone()"></i> @p.FormaEntrega.Nome()</small>
+                </span>
+                <small class="text-nowrap @(p.Atrasado ? "text-atraso fw-bold" : "")">@quando</small>
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  </div>
+</div>

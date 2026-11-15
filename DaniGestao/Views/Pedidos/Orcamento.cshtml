@@ -1,0 +1,255 @@
+@model Pedido
+@using Microsoft.Extensions.Configuration
+@{
+    Layout = null;
+    var atelier = ViewBag.Atelier as IConfigurationSection;
+    string Cfg(string chave) => atelier?[chave] ?? "";
+    var validadeDias = ViewBag.ValidadeDias as int? ?? 7;
+    var emissao = DateTime.Today;
+    var validoAte = emissao.AddDays(validadeDias);
+    var cliente = Model.Cliente;
+    var numero = $"{Model.Id:0000}";
+    var nomeArquivo = $"Orcamento-{numero}-{WhatsApp.PrimeiroNome(cliente?.Nome ?? "cliente")}.pdf";
+    var mensagem = $"Oi, {WhatsApp.PrimeiroNome(cliente?.Nome ?? "")}! Aqui é a Dani, do Atelier de Papel. Segue o orçamento do seu pedido nº {numero} ({Model.Resumo}), no valor de {Model.ValorTotal.ToString("C")}. Qualquer dúvida é só me chamar!";
+    var whats = WhatsApp.Link(cliente?.Telefone, mensagem);
+    var artes = Model.Arquivos.Where(a => a.Tipo == TipoArquivo.ArteAprovada && a.EhImagem).Take(2).ToList();
+
+    var condicaoTexto = Model.CondicaoPagamento switch
+    {
+        CondicaoPagamento.Antecipado => $"Pagamento antecipado: {Model.ValorTotal.ToString("C")} antes de iniciar a produção (itens personalizados).",
+        CondicaoPagamento.Metade => $"Entrada de {Model.EntradaNecessaria.ToString("C")} (50%) para iniciar e {(Model.ValorTotal - Model.EntradaNecessaria).ToString("C")} na entrega.",
+        _ => "Pagamento após a entrega (cliente recorrente)."
+    };
+}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orçamento @numero • @cliente?.Nome</title>
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&family=DM+Sans:wght@400;500;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/orcamento.css" asp-append-version="true">
+</head>
+<body>
+
+  <!-- Barra de ações (não sai no PDF) -->
+  <div class="barra-acoes">
+    <a href="@Url.Action("Detalhes", new { id = Model.Id })" class="acao secundaria"><i class="bi bi-arrow-left"></i> Voltar ao pedido</a>
+    <span class="espaco"></span>
+    <button type="button" class="acao" id="btnBaixar"><i class="bi bi-download"></i> Baixar PDF</button>
+    <button type="button" class="acao" id="btnCompartilhar" hidden><i class="bi bi-share"></i> Compartilhar PDF</button>
+    @if (whats is not null)
+    {
+      <a href="@whats" target="_blank" rel="noopener" class="acao whats" id="btnWhats"><i class="bi bi-whatsapp"></i> Abrir WhatsApp da cliente</a>
+    }
+    <button type="button" class="acao secundaria" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
+  </div>
+  <p class="dica-acoes">
+    <i class="bi bi-info-circle"></i> Clique em <strong>Baixar PDF</strong>, depois em <strong>Abrir WhatsApp da cliente</strong> e anexe o arquivo (clipe <i class="bi bi-paperclip"></i> → Documento).
+    A mensagem já vai escrita.
+  </p>
+
+  <!-- Documento (é isto que vira o PDF) -->
+  <main class="folha" id="orcamento">
+    <header class="cabecalho">
+      <div class="marca">
+        <span class="marca-d">D</span>
+        <div>
+          <h1>@(string.IsNullOrWhiteSpace(Cfg("Nome")) ? "Dani Daoud • Atelier de Papel" : Cfg("Nome"))</h1>
+          <p class="manuscrito">papelaria personalizada feita à mão</p>
+        </div>
+      </div>
+      <div class="doc-info">
+        <span class="doc-tipo">Orçamento</span>
+        <strong>nº @numero</strong>
+        <span>Emitido em @emissao.ToString("dd/MM/yyyy")</span>
+        <span>Válido até @validoAte.ToString("dd/MM/yyyy")</span>
+      </div>
+    </header>
+
+    <section class="bloco duas-colunas">
+      <div>
+        <h2>Cliente</h2>
+        <p class="destaque">@cliente?.Nome</p>
+        @if (!string.IsNullOrWhiteSpace(cliente?.Telefone)) { <p>WhatsApp: @cliente.Telefone</p> }
+        @if (!string.IsNullOrWhiteSpace(cliente?.Email)) { <p>@cliente.Email</p> }
+      </div>
+      <div>
+        <h2>Entrega</h2>
+        <p class="destaque">Prazo: @Model.DataEntrega.ToString("dd/MM/yyyy")</p>
+        @if (Model.FormaEntrega == FormaEntrega.Entrega)
+        {
+          <p>Entrega em: @(Model.EnderecoFinal ?? "a combinar")</p>
+          @if (Model.ValorFrete > 0) { <p>Frete: @Model.ValorFrete.ToString("C")</p> }
+        }
+        else
+        {
+          <p>Retirada no atelier</p>
+        }
+      </div>
+    </section>
+
+    <section class="bloco">
+      <h2>Itens</h2>
+      <table class="itens">
+        <thead>
+          <tr>
+            <th>Produto</th>
+            <th class="centro">Qtd.</th>
+            <th class="direita">Valor unit.</th>
+            <th class="direita">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var item in Model.Itens)
+          {
+            <tr>
+              <td>
+                <strong>@item.Produto</strong>
+                @if (!string.IsNullOrWhiteSpace(item.Personalizacao)) { <span class="sub">@item.Personalizacao</span> }
+                @if (item.Adicionais.Count > 0)
+                {
+                  <span class="sub">Preço base @item.PrecoSemAdicionais.ToString("C")</span>
+                  @foreach (var ad in item.Adicionais)
+                  {
+                    <span class="sub adicional">+ @ad.Descricao (@ad.Valor.ToString("C"))</span>
+                  }
+                }
+              </td>
+              <td class="centro">@item.Quantidade</td>
+              <td class="direita">@item.PrecoUnitario.ToString("C")</td>
+              <td class="direita">@item.Subtotal.ToString("C")</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          @if (Model.ValorFrete > 0)
+          {
+            <tr class="linha-menor">
+              <td colspan="3" class="direita">Itens</td>
+              <td class="direita">@Model.ValorItens.ToString("C")</td>
+            </tr>
+            <tr class="linha-menor">
+              <td colspan="3" class="direita">Frete</td>
+              <td class="direita">@Model.ValorFrete.ToString("C")</td>
+            </tr>
+          }
+          <tr>
+            <td colspan="3" class="direita">Total</td>
+            <td class="direita total">@Model.ValorTotal.ToString("C")</td>
+          </tr>
+          @if (Model.ValorPago > 0)
+          {
+            <tr class="linha-menor">
+              <td colspan="3" class="direita">Já pago</td>
+              <td class="direita">@Model.ValorPago.ToString("C")</td>
+            </tr>
+            <tr class="linha-menor">
+              <td colspan="3" class="direita">Falta pagar</td>
+              <td class="direita">@Model.ValorRestante.ToString("C")</td>
+            </tr>
+          }
+        </tfoot>
+      </table>
+    </section>
+
+    <section class="bloco duas-colunas">
+      <div>
+        <h2>Pagamento</h2>
+        <p>@condicaoTexto</p>
+        <p>Formas aceitas: Pix, dinheiro, cartão ou transferência.</p>
+        @if (!string.IsNullOrWhiteSpace(Cfg("ChavePix"))) { <p class="destaque">Chave Pix: @Cfg("ChavePix")</p> }
+      </div>
+      <div>
+        <h2>Observações</h2>
+        @if (!string.IsNullOrWhiteSpace(Model.Observacoes))
+        {
+          <p class="pre-line">@Model.Observacoes</p>
+        }
+        <p>Por serem personalizados, os itens são produzidos depois da aprovação da arte e do pagamento combinado.</p>
+      </div>
+    </section>
+
+    @if (artes.Count > 0)
+    {
+      <section class="bloco">
+        <h2>Arte aprovada</h2>
+        <div class="artes">
+          @foreach (var arte in artes)
+          {
+            <img src="@Url.Action("Arquivo", new { id = arte.Id })" alt="Arte aprovada" crossorigin="anonymous">
+          }
+        </div>
+      </section>
+    }
+
+    <footer class="rodape">
+      <p class="manuscrito">obrigada pela preferência ✿</p>
+      <p>
+        @if (!string.IsNullOrWhiteSpace(Cfg("WhatsApp"))) { <span><i class="bi bi-whatsapp"></i> @Cfg("WhatsApp")</span> }
+        @if (!string.IsNullOrWhiteSpace(Cfg("Instagram"))) { <span><i class="bi bi-instagram"></i> @Cfg("Instagram")</span> }
+        @if (!string.IsNullOrWhiteSpace(Cfg("Email"))) { <span><i class="bi bi-envelope"></i> @Cfg("Email")</span> }
+        @if (!string.IsNullOrWhiteSpace(Cfg("Cidade"))) { <span><i class="bi bi-geo-alt"></i> @Cfg("Cidade")</span> }
+      </p>
+    </footer>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js"></script>
+  <script>
+    (() => {
+      const folha = document.getElementById("orcamento");
+      const nomeArquivo = @Json.Serialize(nomeArquivo);
+      const opcoes = {
+        margin: [8, 8, 8, 8],
+        filename: nomeArquivo,
+        image: { type: "jpeg", quality: 0.96 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+        pagebreak: { mode: ["css", "legacy"] }
+      };
+
+      const semBiblioteca = () => {
+        alert("Não foi possível gerar o PDF (sem internet?). Use o botão Imprimir e escolha \"Salvar como PDF\".");
+      };
+
+      // Baixar PDF
+      document.getElementById("btnBaixar").addEventListener("click", async (e) => {
+        if (typeof html2pdf === "undefined") return semBiblioteca();
+        const botao = e.currentTarget;
+        botao.disabled = true;
+        botao.innerHTML = '<i class="bi bi-hourglass-split"></i> Gerando...';
+        folha.classList.add("gerando-pdf");
+        try {
+          await html2pdf().set(opcoes).from(folha).save();
+        } finally {
+          folha.classList.remove("gerando-pdf");
+          botao.disabled = false;
+          botao.innerHTML = '<i class="bi bi-download"></i> Baixar PDF';
+        }
+      });
+
+      // Compartilhar o PDF direto (Windows/celular com suporte a compartilhamento de arquivos)
+      const btnCompartilhar = document.getElementById("btnCompartilhar");
+      const testeArquivo = typeof File !== "undefined" ? new File(["x"], "teste.pdf", { type: "application/pdf" }) : null;
+      if (navigator.canShare && testeArquivo && navigator.canShare({ files: [testeArquivo] })) {
+        btnCompartilhar.hidden = false;
+        btnCompartilhar.addEventListener("click", async () => {
+          if (typeof html2pdf === "undefined") return semBiblioteca();
+          folha.classList.add("gerando-pdf");
+          try {
+            const blob = await html2pdf().set(opcoes).from(folha).outputPdf("blob");
+            folha.classList.remove("gerando-pdf");
+            const arquivo = new File([blob], nomeArquivo, { type: "application/pdf" });
+            await navigator.share({ files: [arquivo], title: nomeArquivo, text: @Json.Serialize(mensagem) });
+          } catch (erro) {
+            folha.classList.remove("gerando-pdf");
+            if (erro.name !== "AbortError") alert("Não deu para compartilhar. Use Baixar PDF.");
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

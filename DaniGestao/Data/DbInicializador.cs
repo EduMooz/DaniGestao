@@ -19,6 +19,9 @@ public static class DbInicializador
         AdicionarColunaSeFaltar(db, "Materiais", "ValorUnitario", "TEXT NOT NULL DEFAULT '0.0'");
         AdicionarColunaSeFaltar(db, "Materiais", "TipoMedida", "TEXT NOT NULL DEFAULT 'Unidade'");
         AdicionarColunaSeFaltar(db, "Pedidos", "EstoqueBaixado", "INTEGER NOT NULL DEFAULT 0");
+        AdicionarColunaSeFaltar(db, "Pedidos", "ValorFrete", "TEXT NOT NULL DEFAULT '0.0'");
+        AdicionarColunaSeFaltar(db, "Materiais", "ValorFrete", "TEXT NULL");
+        AdicionarColunaSeFaltar(db, "Materiais", "FretePorUnidade", "TEXT NOT NULL DEFAULT '0.0'");
 
         // Tabela nova: materiais usados em cada pedido
         db.Database.ExecuteSqlRaw("""
@@ -51,6 +54,55 @@ public static class DbInicializador
             """);
         db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_MovimentacoesEstoque_MaterialId" ON "MovimentacoesEstoque" ("MaterialId");""");
         db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_MovimentacoesEstoque_Data" ON "MovimentacoesEstoque" ("Data");""");
+
+        // Tabelas novas: catálogo de produtos e adicionais
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "Produtos" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_Produtos" PRIMARY KEY AUTOINCREMENT,
+                "Nome" TEXT NOT NULL,
+                "Categoria" TEXT NULL,
+                "PrecoPadrao" TEXT NOT NULL,
+                "Descricao" TEXT NULL,
+                "Ativo" INTEGER NOT NULL
+            );
+            """);
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "Adicionais" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_Adicionais" PRIMARY KEY AUTOINCREMENT,
+                "Nome" TEXT NOT NULL,
+                "Valor" TEXT NOT NULL,
+                "Ativo" INTEGER NOT NULL
+            );
+            """);
+
+        // Tabela nova: adicionais de cada item do pedido
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "ItensAdicionais" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ItensAdicionais" PRIMARY KEY AUTOINCREMENT,
+                "ItemPedidoId" INTEGER NOT NULL,
+                "Descricao" TEXT NOT NULL,
+                "Valor" TEXT NOT NULL,
+                CONSTRAINT "FK_ItensAdicionais_ItensPedido_ItemPedidoId" FOREIGN KEY ("ItemPedidoId") REFERENCES "ItensPedido" ("Id") ON DELETE CASCADE
+            );
+            """);
+        db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_ItensAdicionais_ItemPedidoId" ON "ItensAdicionais" ("ItemPedidoId");""");
+
+        // Tabela nova: fotos/arquivos do pedido
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "ArquivosPedido" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ArquivosPedido" PRIMARY KEY AUTOINCREMENT,
+                "PedidoId" INTEGER NOT NULL,
+                "NomeArquivo" TEXT NOT NULL,
+                "NomeOriginal" TEXT NOT NULL,
+                "ContentType" TEXT NOT NULL,
+                "Tamanho" INTEGER NOT NULL,
+                "Tipo" TEXT NOT NULL,
+                "Descricao" TEXT NULL,
+                "EnviadoEm" TEXT NOT NULL,
+                CONSTRAINT "FK_ArquivosPedido_Pedidos_PedidoId" FOREIGN KEY ("PedidoId") REFERENCES "Pedidos" ("Id") ON DELETE CASCADE
+            );
+            """);
+        db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_ArquivosPedido_PedidoId" ON "ArquivosPedido" ("PedidoId");""");
     }
 
     private static void AdicionarColunaSeFaltar(PapelariaContext db, string tabela, string coluna, string definicao)
@@ -104,6 +156,23 @@ public static class DbInicializador
         var escola = new Cliente { Nome = "Escola Pequeno Saber (Juliana)", Telefone = "(16) 3555-6677", Endereco = "Rua Garibaldi, 450 — Centro", Cidade = "Ribeirão Preto", Recorrente = true, Observacoes = "Pedidos grandes de etiquetas no início do ano letivo." };
         db.Clientes.AddRange(ana, bruna, carla, debora, escola);
 
+        // ---------- Catálogo (exemplo) ----------
+        db.Produtos.AddRange(
+            new Produto { Nome = "Planner Permanente", Categoria = "Planners", PrecoPadrao = 90m, Descricao = "Capa dura personalizada, wire-o, miolo permanente" },
+            new Produto { Nome = "Devocional Permanente", Categoria = "Planners", PrecoPadrao = 72m },
+            new Produto { Nome = "365 Mensagens de Afeto", Categoria = "Presentes", PrecoPadrao = 115m },
+            new Produto { Nome = "Agenda Diária 2027", Categoria = "Agendas", PrecoPadrao = 92m },
+            new Produto { Nome = "Caderno Personalizado", Categoria = "Cadernos", PrecoPadrao = 65m },
+            new Produto { Nome = "Etiquetas Personalizadas (kit escolar)", Categoria = "Etiquetas", PrecoPadrao = 15m }
+        );
+        db.Adicionais.AddRange(
+            new AdicionalCatalogo { Nome = "Nome em dourado (hot stamping)", Valor = 10m },
+            new AdicionalCatalogo { Nome = "Embalagem para presente", Valor = 8m },
+            new AdicionalCatalogo { Nome = "Elástico de fechamento", Valor = 5m },
+            new AdicionalCatalogo { Nome = "Bolso interno", Valor = 6m },
+            new AdicionalCatalogo { Nome = "Páginas extras (pacote)", Valor = 15m }
+        );
+
         // ---------- Materiais (os que a Dani controla) ----------
         var papelao = new Material { Nome = "Papelão para capas (Paraná 1,9 mm)", Categoria = "Papelão", TipoMedida = TipoMedida.Unidade, QuantidadeAtual = 14, QuantidadeMinima = 20, ValorUnitario = 6.50m, Observacoes = "Folha 80x100, corto no tamanho A5" };
         var offset = new Material { Nome = "Papel offset 90g A4", Categoria = "Papel", TipoMedida = TipoMedida.Unidade, QuantidadeAtual = 6, QuantidadeMinima = 3, ValorUnitario = 32.90m, Observacoes = "Pacote com 500 folhas (miolo)" };
@@ -120,8 +189,12 @@ public static class DbInicializador
             {
                 Cliente = ana, DataPedido = hoje.AddDays(-6), DataEntrega = hoje.AddDays(2),
                 FormaEntrega = FormaEntrega.Entrega, CondicaoPagamento = CondicaoPagamento.Antecipado, Status = StatusPedido.ElaboracaoArte,
-                Itens = [new ItemPedido { Produto = "Planner Permanente", Quantidade = 1, PrecoUnitario = 90m, Personalizacao = "Capa: \"Ana Paula\" em dourado, tema floral rosa" }],
-                Pagamentos = [new Pagamento { Data = hoje.AddDays(-6), Valor = 90m, Forma = FormaPagamento.Pix }],
+                Itens = [new ItemPedido
+                {
+                    Produto = "Planner Permanente", Quantidade = 1, PrecoUnitario = 100m, Personalizacao = "Capa: \"Ana Paula\", tema floral rosa",
+                    Adicionais = [new ItemAdicional { Descricao = "Nome em dourado (hot stamping)", Valor = 10m }]
+                }],
+                Pagamentos = [new Pagamento { Data = hoje.AddDays(-6), Valor = 100m, Forma = FormaPagamento.Pix }],
                 Materiais =
                 [
                     new PedidoMaterial { Material = papelao, Quantidade = 2 },
@@ -152,10 +225,10 @@ public static class DbInicializador
             new Pedido
             {
                 Cliente = carla, DataPedido = hoje.AddDays(-8), DataEntrega = hoje,
-                FormaEntrega = FormaEntrega.Entrega, CondicaoPagamento = CondicaoPagamento.Antecipado, Status = StatusPedido.Pronto,
+                FormaEntrega = FormaEntrega.Entrega, ValorFrete = 25m, CondicaoPagamento = CondicaoPagamento.Antecipado, Status = StatusPedido.Pronto,
                 Observacoes = "Enviar pelos Correios (Sedex). Embalar para presente.",
                 Itens = [new ItemPedido { Produto = "365 Mensagens de Afeto", Quantidade = 1, PrecoUnitario = 115m, Personalizacao = "Dedicatória: \"Para minha mãe, com amor\"" }],
-                Pagamentos = [new Pagamento { Data = hoje.AddDays(-8), Valor = 115m, Forma = FormaPagamento.Cartao }]
+                Pagamentos = [new Pagamento { Data = hoje.AddDays(-8), Valor = 140m, Forma = FormaPagamento.Cartao }]
             },
             new Pedido
             {

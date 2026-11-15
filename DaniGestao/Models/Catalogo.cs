@@ -1,0 +1,66 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace DaniGestao.Models;
+
+/// <summary>Produto do catálogo (ex.: Planner Permanente) com preço padrão. A Dani cadastra, edita e exclui.</summary>
+public class Produto
+{
+    public int Id { get; set; }
+
+    [Display(Name = "Produto")]
+    [Required(ErrorMessage = "Informe o nome do produto.")]
+    [StringLength(120, ErrorMessage = "Máximo de 120 caracteres.")]
+    public string Nome { get; set; } = "";
+
+    [Display(Name = "Categoria")]
+    [StringLength(50, ErrorMessage = "Máximo de 50 caracteres.")]
+    public string? Categoria { get; set; }
+
+    [Display(Name = "Preço padrão (R$)")]
+    [Required(ErrorMessage = "Informe o preço padrão.")]
+    [Range(0.0, 1000000.0, ErrorMessage = "Preço inválido.")]
+    public decimal PrecoPadrao { get; set; }
+
+    [Display(Name = "Descrição")]
+    [StringLength(300, ErrorMessage = "Máximo de 300 caracteres.")]
+    public string? Descricao { get; set; }
+
+    /// <summary>Produtos inativos não aparecem no formulário do pedido (mas não somem do cadastro).</summary>
+    [Display(Name = "Ativo (aparece no pedido)")]
+    public bool Ativo { get; set; } = true;
+}
+
+/// <summary>Adicional/incremento que pode ser somado a qualquer item (ex.: nome em dourado, embalagem para presente).</summary>
+public class AdicionalCatalogo
+{
+    public int Id { get; set; }
+
+    [Display(Name = "Adicional")]
+    [Required(ErrorMessage = "Informe o nome do adicional.")]
+    [StringLength(100, ErrorMessage = "Máximo de 100 caracteres.")]
+    public string Nome { get; set; } = "";
+
+    [Display(Name = "Valor (R$)")]
+    [Required(ErrorMessage = "Informe o valor.")]
+    [Range(0.0, 1000000.0, ErrorMessage = "Valor inválido.")]
+    public decimal Valor { get; set; }
+
+    [Display(Name = "Ativo (aparece no pedido)")]
+    public bool Ativo { get; set; } = true;
+}
+
+/// <summary>Adicional aplicado a um item do pedido (cópia do nome e do valor no momento do pedido).</summary>
+public class ItemAdicional
+{
+    public int Id { get; set; }
+
+    public int ItemPedidoId { get; set; }
+    public ItemPedido? ItemPedido { get; set; }
+
+    [Required(ErrorMessage = "Descreva o adicional.")]
+    [StringLength(100, ErrorMessage = "Máximo de 100 caracteres no adicional.")]
+    public string Descricao { get; set; } = "";
+
+    [Range(0.0, 1000000.0, ErrorMessage = "Valor do adicional inválido.")]
+    public decimal Valor { get; set; }
+}

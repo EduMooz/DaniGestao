@@ -28,5 +28,19 @@ public class ItemPedido
     [Range(0.0, 1000000.0, ErrorMessage = "Preço inválido.")]
     public decimal PrecoUnitario { get; set; }
 
+    /// <summary>Adicionais deste item (ex.: nome em dourado +R$ 10). Já estão somados no PrecoUnitario.</summary>
+    public List<ItemAdicional> Adicionais { get; set; } = [];
+
+    /// <summary>Preço base digitado no formulário (sem adicionais). PrecoUnitario = PrecoBase + adicionais.</summary>
+    [NotMapped]
+    [Display(Name = "Preço base (R$)")]
+    [Range(0.0, 1000000.0, ErrorMessage = "Preço inválido.")]
+    public decimal PrecoBase { get; set; }
+
+    [NotMapped] public decimal ValorAdicionais => Adicionais.Sum(a => a.Valor);
+
+    /// <summary>Preço do produto sem os adicionais (calculado a partir do que está salvo).</summary>
+    [NotMapped] public decimal PrecoSemAdicionais => PrecoUnitario - ValorAdicionais;
+
     [NotMapped] public decimal Subtotal => Quantidade * PrecoUnitario;
 }

@@ -22,7 +22,7 @@ public static class HistoricoEstoque
             Tipo = tipo,
             Quantidade = Math.Round(quantidade, 3),
             SaldoDepois = material.QuantidadeAtual,
-            ValorUnitario = material.ValorUnitario,
+            ValorUnitario = material.CustoUnitario, // custo com frete, para o relatório
             PedidoId = pedidoId,
             Observacao = string.IsNullOrWhiteSpace(observacao) ? null : observacao.Trim()
         });

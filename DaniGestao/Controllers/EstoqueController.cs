@@ -9,7 +9,7 @@ namespace DaniGestao.Controllers;
 /// <summary>Controle de estoque dos materiais de produção.</summary>
 public class EstoqueController(PapelariaContext db) : BaseController
 {
-    private const string CamposEditaveis = "Nome,Categoria,TipoMedida,QuantidadeAtual,QuantidadeMinima,ValorUnitario,ModoPreco,ValorTotalInformado,Observacoes";
+    private const string CamposEditaveis = "Nome,Categoria,TipoMedida,QuantidadeAtual,QuantidadeMinima,ValorUnitario,ModoPreco,ValorTotalInformado,ValorFrete,Observacoes";
 
     // GET /Estoque?busca=papel&emFalta=true&categoria=Fitas
     public async Task<IActionResult> Index(string? busca, bool emFalta = false, string? categoria = null)
@@ -53,6 +53,7 @@ public class EstoqueController(PapelariaContext db) : BaseController
             return View("Form", material);
         }
 
+        material.FretePorUnidade = FretePorUnidade(material.ValorFrete, material.QuantidadeAtual);
         material.AtualizadoEm = DateTime.Now;
         db.Materiais.Add(material);
         HistoricoEstoque.Registrar(db, material, TipoMovimentacao.Cadastro, material.QuantidadeAtual, observacao: "Quantidade inicial");
@@ -87,6 +88,12 @@ public class EstoqueController(PapelariaContext db) : BaseController
         }
 
         var quantidadeAntes = material.QuantidadeAtual;
+
+        // Frete: só recalcula a parte por unidade quando o frete ou o preço mudou (nova compra).
+        // Se só a quantidade foi corrigida, mantém o custo que já estava.
+        if (dados.ValorFrete != material.ValorFrete || dados.ValorUnitario != material.ValorUnitario)
+            material.FretePorUnidade = FretePorUnidade(dados.ValorFrete, dados.QuantidadeAtual);
+        material.ValorFrete = dados.ValorFrete;
 
         material.Nome = dados.Nome;
         material.Categoria = dados.Categoria;
@@ -185,6 +192,9 @@ public class EstoqueController(PapelariaContext db) : BaseController
     /// </summary>
     private void CalcularPreco(Material material)
     {
+        if (material.ValorFrete > 0 && material.QuantidadeAtual <= 0)
+            ModelState.AddModelError(nameof(Material.ValorFrete), "Para dividir o frete, a quantidade precisa ser maior que 0.");
+
         if (material.ModoPreco != "total") return;
 
         if (material.ValorTotalInformado is null)
@@ -197,6 +207,10 @@ public class EstoqueController(PapelariaContext db) : BaseController
             ModelState.Remove(nameof(Material.ValorUnitario)); // o valor digitado na tela foi substituído pelo cálculo
         }
     }
+
+    /// <summary>Frete ÷ quantidade (parte do frete em cada unidade). Sem frete = 0.</summary>
+    private static decimal FretePorUnidade(decimal? frete, double quantidade) =>
+        frete > 0 && quantidade > 0 ? Math.Round(frete.Value / (decimal)quantidade, 4) : 0;
 
     private async Task<List<string>> ListarCategorias()
     {

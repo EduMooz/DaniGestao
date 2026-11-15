@@ -1,0 +1,117 @@
+@model List<Produto>
+@{
+    ViewData["Title"] = "Catálogo";
+    var busca = ViewBag.Busca as string;
+    var adicionais = ViewBag.Adicionais as List<AdicionalCatalogo> ?? new List<AdicionalCatalogo>();
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Produtos e preços</p>
+    <h1 class="page-title">Catálogo <span class="count">@Model.Count</span></h1>
+    <p class="text-muted-ink mb-0 mt-1">Ao escolher um produto no pedido, o preço padrão já vem preenchido. Os adicionais são somados ao preço do item.</p>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-ink" asp-action="NovoAdicional"><i class="bi bi-plus-circle me-1"></i> Novo adicional</a>
+    <a class="btn btn-primaria" asp-action="NovoProduto"><i class="bi bi-plus-lg me-1"></i> Novo produto</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Produtos -->
+  <div class="col-xl-8">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <h2 class="block-title mb-0"><i class="bi bi-journal-bookmark"></i> Produtos</h2>
+      <form method="get" class="search-bar">
+        <i class="bi bi-search"></i>
+        <input type="search" name="busca" value="@busca" class="form-control" placeholder="Buscar produto ou categoria...">
+        <button type="submit" class="btn btn-ink">Buscar</button>
+      </form>
+    </div>
+
+    @if (Model.Count == 0)
+    {
+      <div class="empty-state">
+        <i class="bi bi-journal-bookmark"></i>
+        <p>@(string.IsNullOrWhiteSpace(busca) ? "Nenhum produto no catálogo ainda." : $"Nenhum produto encontrado para \"{busca}\".")</p>
+        <a class="btn btn-primaria" asp-action="NovoProduto">Cadastrar produto</a>
+      </div>
+    }
+    else
+    {
+      <div class="paper-card p-0 overflow-hidden">
+        <div class="table-responsive">
+          <table class="table table-papel table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Produto</th>
+                <th>Categoria</th>
+                <th class="text-end">Preço padrão</th>
+                <th class="text-end"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (var p in Model)
+              {
+                <tr class="@(p.Ativo ? "" : "linha-cancelada")">
+                  <td>
+                    <span class="fw-bold">@p.Nome</span>
+                    @if (!p.Ativo) { <span class="mini-badge">inativo</span> }
+                    @if (!string.IsNullOrWhiteSpace(p.Descricao)) { <small class="d-block text-muted-ink">@p.Descricao</small> }
+                  </td>
+                  <td>@p.Categoria</td>
+                  <td class="text-end text-nowrap fw-bold">@p.PrecoPadrao.ToString("C")</td>
+                  <td class="text-end text-nowrap">
+                    <a class="btn btn-icon-round btn-sm" asp-action="EditarProduto" asp-route-id="@p.Id" title="Editar"><i class="bi bi-pencil"></i></a>
+                    <form asp-action="ExcluirProduto" asp-route-id="@p.Id" method="post" class="d-inline"
+                          onsubmit="return confirm('Excluir este produto do catálogo? Os pedidos já feitos não mudam.');">
+                      <button type="submit" class="btn btn-icon-round btn-sm" title="Excluir"><i class="bi bi-trash"></i></button>
+                    </form>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- Adicionais -->
+  <div class="col-xl-4">
+    <section class="paper-card">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="block-title mb-0"><i class="bi bi-stars"></i> Adicionais</h2>
+        <a class="btn btn-outline-ink btn-sm" asp-action="NovoAdicional"><i class="bi bi-plus-lg"></i></a>
+      </div>
+      <p class="text-muted-ink small">Incrementos que podem ser somados a qualquer item do pedido (ex.: nome em dourado, embalagem para presente). No pedido também dá para escrever um adicional avulso.</p>
+
+      @if (adicionais.Count == 0)
+      {
+        <p class="empty-line">Nenhum adicional cadastrado.</p>
+      }
+      else
+      {
+        <ul class="lista-adicionais">
+          @foreach (var a in adicionais)
+          {
+            <li class="@(a.Ativo ? "" : "inativo")">
+              <span>
+                @a.Nome
+                @if (!a.Ativo) { <span class="mini-badge">inativo</span> }
+              </span>
+              <strong>+@a.Valor.ToString("C")</strong>
+              <span class="text-nowrap">
+                <a class="btn btn-icon-round btn-sm" asp-action="EditarAdicional" asp-route-id="@a.Id" title="Editar"><i class="bi bi-pencil"></i></a>
+                <form asp-action="ExcluirAdicional" asp-route-id="@a.Id" method="post" class="d-inline"
+                      onsubmit="return confirm('Excluir este adicional? Os pedidos já feitos não mudam.');">
+                  <button type="submit" class="btn btn-icon-round btn-sm" title="Excluir"><i class="bi bi-trash"></i></button>
+                </form>
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  </div>
+</div>

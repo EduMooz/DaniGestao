@@ -82,7 +82,9 @@ public class RelatorioMensalViewModel
     // Materiais (pelo histórico do estoque)
     public decimal CustoMateriaisUsados { get; set; }
     public decimal ComprasMateriais { get; set; }
-    public decimal SobraEstimada => Vendido - CustoMateriaisUsados;
+    /// <summary>Fretes cobrados das clientes no mês (estão dentro do "Vendido", mas não são ganho).</summary>
+    public decimal FretesCobrados { get; set; }
+    public decimal SobraEstimada => Vendido - FretesCobrados - CustoMateriaisUsados;
 
     // Rankings
     public List<LinhaRanking> TopProdutos { get; set; } = [];
@@ -101,4 +103,23 @@ public class LinhaRanking
     public string Nome { get; set; } = "";
     public string Detalhe { get; set; } = "";
     public decimal Valor { get; set; }
+}
+
+/// <summary>Dados da Agenda de entregas (calendário do mês).</summary>
+public class AgendaViewModel
+{
+    public int Ano { get; set; }
+    public int Mes { get; set; }
+    public string NomeMes { get; set; } = "";
+    public bool MostrarEntregues { get; set; }
+
+    /// <summary>Dias que aparecem no calendário (inclui o fim do mês anterior e o começo do próximo).</summary>
+    public List<DateTime> Dias { get; set; } = [];
+
+    public Dictionary<DateTime, List<Pedido>> PedidosPorDia { get; set; } = new();
+
+    /// <summary>Pedidos em aberto com entrega nos próximos 7 dias (lista ao lado).</summary>
+    public List<Pedido> ProximosDias { get; set; } = [];
+
+    public int TotalNoMes { get; set; }
 }

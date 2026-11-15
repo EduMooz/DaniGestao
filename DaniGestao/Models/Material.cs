@@ -70,6 +70,14 @@ public class Material
     [Range(0.0, 1000000.0, ErrorMessage = "Valor inválido.")]
     public decimal ValorUnitario { get; set; }
 
+    /// <summary>Frete pago na compra (opcional). É dividido pela quantidade e entra no custo de cada unidade.</summary>
+    [Display(Name = "Frete da compra (R$)")]
+    [Range(0.0, 100000.0, ErrorMessage = "Valor do frete inválido.")]
+    public decimal? ValorFrete { get; set; }
+
+    /// <summary>Parte do frete em cada unidade (frete ÷ quantidade na hora do cadastro/da mudança do frete).</summary>
+    public decimal FretePorUnidade { get; set; }
+
     [Display(Name = "Observações")]
     [StringLength(300, ErrorMessage = "Máximo de 300 caracteres.")]
     public string? Observacoes { get; set; }
@@ -93,9 +101,13 @@ public class Material
     [NotMapped]
     public bool EmFalta => QuantidadeAtual <= QuantidadeMinima;
 
-    /// <summary>Valor total do material em estoque (quantidade × valor unitário).</summary>
+    /// <summary>Custo real de cada unidade = valor unitário + parte do frete.</summary>
     [NotMapped]
-    public decimal ValorTotal => Math.Round((decimal)QuantidadeAtual * ValorUnitario, 2);
+    public decimal CustoUnitario => ValorUnitario + FretePorUnidade;
+
+    /// <summary>Valor total do material em estoque (quantidade × custo unitário, já com o frete).</summary>
+    [NotMapped]
+    public decimal ValorTotal => Math.Round((decimal)QuantidadeAtual * CustoUnitario, 2);
 
     /// <summary>True quando acabou (quantidade 0).</summary>
     [NotMapped]
@@ -109,8 +121,14 @@ public class Material
 
     /// <summary>Valor unitário em reais; mostra 4 casas quando for fração de centavo (ex.: ilhós).</summary>
     [NotMapped]
-    public string ValorUnitarioTexto =>
-        ValorUnitario.ToString(decimal.Round(ValorUnitario, 2) == ValorUnitario ? "C2" : "C4", CultureInfo.GetCultureInfo("pt-BR"));
+    public string ValorUnitarioTexto => Moeda(ValorUnitario);
+
+    /// <summary>Custo unitário (com frete) em reais.</summary>
+    [NotMapped]
+    public string CustoUnitarioTexto => Moeda(CustoUnitario);
+
+    private static string Moeda(decimal valor) =>
+        valor.ToString(decimal.Round(valor, 2) == valor ? "C2" : "C4", CultureInfo.GetCultureInfo("pt-BR"));
 }
 
 /// <summary>Material usado em um pedido (e a quantidade). Dá baixa no estoque quando o pedido entra em produção.</summary>

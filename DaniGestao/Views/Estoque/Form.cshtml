@@ -80,7 +80,19 @@
         <input name="ValorTotalInformado" id="campoValorTotal" value="@totalInicial.ToString("0.00", ptBR)" class="form-control text-end" type="text" inputmode="decimal" placeholder="0,00" data-dinheiro>
         <span asp-validation-for="ValorTotalInformado" class="text-danger small"></span>
       </div>
-      <div class="col-md-6 d-flex align-items-end">
+      <div class="col-6 col-md-3">
+        <label class="form-label" for="campoFreteMaterial">Frete da compra (R$) <span class="text-muted-ink fw-normal">— opcional</span></label>
+        <input name="ValorFrete" id="campoFreteMaterial" value="@(Model.ValorFrete?.ToString("0.00", ptBR))" class="form-control text-end" type="text" inputmode="decimal" placeholder="0,00" data-dinheiro>
+        <span asp-validation-for="ValorFrete" class="text-danger small"></span>
+      </div>
+      <div class="col-6 col-md-3">
+        <span class="form-label d-block">Custo por <span data-sigla>@Model.Sigla</span> com frete</span>
+        <div class="valor-total-box">
+          <strong id="custoComFrete">@Model.CustoUnitarioTexto</strong>
+          <small id="totalComFrete">total com frete: @Model.ValorTotal.ToString("C")</small>
+        </div>
+      </div>
+      <div class="col-12">
         <small class="text-muted-ink" id="explicaPreco"></small>
       </div>
     </div>
@@ -120,6 +132,10 @@
       const total = document.getElementById("campoValorTotal");
       const medida = document.getElementById("campoMedida");
       const explica = document.getElementById("explicaPreco");
+      const frete = document.getElementById("campoFreteMaterial");
+      const custoComFrete = document.getElementById("custoComFrete");
+      const totalComFrete = document.getElementById("totalComFrete");
+      const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 4 });
       const siglas = { "0": "un", "1": "kg", "2": "m" };
 
       const numero = (t) => {
@@ -142,6 +158,15 @@
             ? `Valor por ${sigla} = valor total ÷ ${formatar(q, 3)} ${sigla}.`
             : "Informe a quantidade para calcular o valor por unidade.";
         }
+
+        // Frete (opcional): dividido pela quantidade e somado ao custo de cada unidade
+        const valorFrete = numero(frete.value);
+        const unitario = numero(unit.value);
+        const fretePorUnidade = q > 0 ? valorFrete / q : 0;
+        custoComFrete.textContent = brl(unitario + fretePorUnidade);
+        totalComFrete.textContent = `total com frete: ${brl(q * unitario + (q > 0 ? valorFrete : 0))}`;
+        if (valorFrete > 0 && q > 0)
+          explica.textContent += ` Frete: ${brl(valorFrete)} ÷ ${formatar(q, 3)} ${sigla} = ${brl(fretePorUnidade)} por ${sigla}.`;
       };
 
       const aplicarModo = () => {
@@ -160,7 +185,7 @@
       };
 
       document.querySelectorAll("[data-modo-preco]").forEach((r) => r.addEventListener("change", aplicarModo));
-      [qtd, unit, total].forEach((c) => c.addEventListener("input", recalcular));
+      [qtd, unit, total, frete].forEach((c) => c.addEventListener("input", recalcular));
       medida.addEventListener("change", trocarSigla);
       aplicarModo();
     })();

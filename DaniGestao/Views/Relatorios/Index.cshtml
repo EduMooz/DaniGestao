@@ -58,7 +58,7 @@
     <div class="stat-card" style="--c: #FBEFCB">
       <span class="stat-label"><i class="bi bi-piggy-bank"></i> Sobra estimada</span>
       <strong class="stat-money">@Model.SobraEstimada.ToString("C")</strong>
-      <small class="text-muted-ink">vendido − custo dos materiais</small>
+      <small class="text-muted-ink">vendido − fretes − custo dos materiais</small>
     </div>
   </div>
 </div>
@@ -137,6 +137,7 @@
       <ul class="resumo-list">
         <li><span>Pedidos confirmados</span><strong>@Model.QuantidadePedidos</strong></li>
         <li><span>Ticket médio (valor por pedido)</span><strong>@Model.TicketMedio.ToString("C")</strong></li>
+        <li><span>Fretes cobrados <small class="text-muted-ink d-block">já incluídos no vendido</small></span><strong>@Model.FretesCobrados.ToString("C")</strong></li>
         <li><span>Entregues</span><strong>@Model.PedidosEntregues</strong></li>
         <li><span>Orçamentos ainda em aberto</span><strong>@Model.OrcamentosAbertos</strong></li>
         <li><span>Cancelados</span><strong>@Model.PedidosCancelados</strong></li>
@@ -179,7 +180,7 @@
 
 <p class="text-muted-ink small mt-4"><i class="bi bi-info-circle"></i>
   Os valores de material são estimados pelo valor unitário cadastrado no momento de cada movimentação.
-  "Sobra estimada" não inclui outros gastos (embalagem não cadastrada, frete, energia, tempo de trabalho).
+  "Sobra estimada" desconta os fretes cobrados e o custo dos materiais (com o frete da compra), mas não inclui outros gastos (embalagem não cadastrada, energia, tempo de trabalho).
 </p>
 
 @section Scripts {

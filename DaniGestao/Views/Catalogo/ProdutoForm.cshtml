@@ -1,0 +1,58 @@
+@model Produto
+@{
+    var editando = Model.Id > 0;
+    ViewData["Title"] = editando ? "Editar produto" : "Novo produto";
+    var acao = editando ? "EditarProduto" : "NovoProduto";
+    var categorias = ViewBag.Categorias as List<string> ?? new List<string>();
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow"><a asp-action="Index">Catálogo</a></p>
+    <h1 class="page-title">@(editando ? "Editar" : "Novo") <em>produto</em></h1>
+  </div>
+</div>
+
+<form asp-action="@acao" asp-route-id="@(editando ? Model.Id.ToString() : null)" method="post" class="paper-card form-papel form-largura" novalidate>
+  <div asp-validation-summary="ModelOnly" class="alert alert-papel alert-erro"></div>
+
+  <div class="row g-3">
+    <div class="col-md-7">
+      <label asp-for="Nome" class="form-label"></label>
+      <input asp-for="Nome" class="form-control" placeholder="Ex.: Planner Permanente" autofocus>
+      <span asp-validation-for="Nome" class="text-danger small"></span>
+    </div>
+    <div class="col-md-5">
+      <label asp-for="Categoria" class="form-label"></label> <small class="text-muted-ink">(opcional)</small>
+      <input asp-for="Categoria" class="form-control" list="categoriasProduto" placeholder="Planners, Agendas, Cadernos...">
+      <datalist id="categoriasProduto">
+        @foreach (var c in categorias) { <option value="@c"></option> }
+      </datalist>
+      <span asp-validation-for="Categoria" class="text-danger small"></span>
+    </div>
+    <div class="col-md-4">
+      <label asp-for="PrecoPadrao" class="form-label"></label>
+      <input asp-for="PrecoPadrao" class="form-control text-end" type="text" inputmode="decimal" placeholder="0,00" data-dinheiro>
+      <span asp-validation-for="PrecoPadrao" class="text-danger small"></span>
+    </div>
+    <div class="col-md-8">
+      <label asp-for="Descricao" class="form-label"></label> <small class="text-muted-ink">(opcional)</small>
+      <input asp-for="Descricao" class="form-control" placeholder="Ex.: capa dura, wire-o, 200 páginas">
+      <span asp-validation-for="Descricao" class="text-danger small"></span>
+    </div>
+    <div class="col-12">
+      <div class="form-check form-switch">
+        <input asp-for="Ativo" class="form-check-input" role="switch">
+        <label asp-for="Ativo" class="form-check-label"></label>
+      </div>
+      <small class="text-muted-ink">Desmarque para esconder do formulário do pedido sem excluir (ex.: produto sazonal).</small>
+    </div>
+  </div>
+
+  <p class="text-muted-ink small mt-3 mb-0"><i class="bi bi-info-circle"></i> Mudar o preço aqui não altera os pedidos já feitos: cada pedido guarda o preço da época.</p>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primaria"><i class="bi bi-check-lg me-1"></i> Salvar</button>
+    <a class="btn btn-link" asp-action="Index">Cancelar</a>
+  </div>
+</form>

@@ -12,6 +12,10 @@ public class PapelariaContext(DbContextOptions<PapelariaContext> options) : DbCo
     public DbSet<Material> Materiais => Set<Material>();
     public DbSet<PedidoMaterial> PedidoMateriais => Set<PedidoMaterial>();
     public DbSet<MovimentacaoEstoque> MovimentacoesEstoque => Set<MovimentacaoEstoque>();
+    public DbSet<Produto> Produtos => Set<Produto>();
+    public DbSet<AdicionalCatalogo> Adicionais => Set<AdicionalCatalogo>();
+    public DbSet<ItemAdicional> ItensAdicionais => Set<ItemAdicional>();
+    public DbSet<ArquivoPedido> ArquivosPedido => Set<ArquivoPedido>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -60,6 +64,27 @@ public class PapelariaContext(DbContextOptions<PapelariaContext> options) : DbCo
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<MovimentacaoEstoque>().Property(m => m.Tipo).HasConversion<string>().HasMaxLength(20);
         modelBuilder.Entity<MovimentacaoEstoque>().HasIndex(m => m.Data);
+
+        // Catálogo (produtos e adicionais) — sem vínculo com os pedidos: o item guarda uma cópia do nome e do preço
+        modelBuilder.Entity<Produto>().ToTable("Produtos");
+        modelBuilder.Entity<AdicionalCatalogo>().ToTable("Adicionais");
+
+        // ItemPedido 1 ── N ItemAdicional (excluir o item apaga os adicionais)
+        modelBuilder.Entity<ItemAdicional>().ToTable("ItensAdicionais");
+        modelBuilder.Entity<ItemAdicional>()
+            .HasOne(a => a.ItemPedido)
+            .WithMany(i => i.Adicionais)
+            .HasForeignKey(a => a.ItemPedidoId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Pedido 1 ── N ArquivoPedido (fotos da arte)
+        modelBuilder.Entity<ArquivoPedido>().ToTable("ArquivosPedido");
+        modelBuilder.Entity<ArquivoPedido>()
+            .HasOne(a => a.Pedido)
+            .WithMany(p => p.Arquivos)
+            .HasForeignKey(a => a.PedidoId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<ArquivoPedido>().Property(a => a.Tipo).HasConversion<string>().HasMaxLength(20);
 
         // Enums guardados como texto ("EmProducao", "Retirada"...) para ficar legível no banco
         modelBuilder.Entity<Pedido>().Property(p => p.Status).HasConversion<string>().HasMaxLength(20);

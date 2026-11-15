@@ -558,3 +558,88 @@ body { background-image: radial-gradient(rgba(120, 72, 144, .09) 1px, transparen
   .paper-card, .stat-card { box-shadow: none !important; break-inside: avoid; }
   .grafico-box { height: 260px; }
 }
+
+/* =========================================================
+   Itens do pedido (cartões) e adicionais
+   ========================================================= */
+.item-card {
+  padding: 14px 16px 10px; margin-bottom: 12px; border-radius: 16px;
+  border: 1px solid var(--borda-lilas); border-left: 5px solid var(--lilas); background: #FDFBFE;
+}
+.item-subtotal { font-family: var(--font-display); font-size: 1.2rem; color: var(--lilas-profundo); }
+.adicionais-box { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; margin-top: .7rem; padding-top: .6rem; border-top: 1px dashed var(--borda-lilas); }
+.adicionais-titulo { font-size: .8rem; font-weight: 700; color: var(--lilas-escuro); margin-right: .2rem; }
+.chip-adicional {
+  display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .7rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--borda-lilas); background: #fff; font-size: .82rem; user-select: none;
+}
+.chip-adicional input { accent-color: var(--lilas-escuro); }
+.chip-adicional small { color: var(--lilas-escuro); font-weight: 700; }
+.chip-adicional:has(input:checked) { background: var(--lilas-claro); border-color: var(--lilas); color: var(--lilas-profundo); font-weight: 700; }
+.avulsos { flex-basis: 100%; display: flex; flex-direction: column; gap: .4rem; }
+.avulsos:empty { display: none; }
+.avulso-linha { display: grid; grid-template-columns: 1fr 120px 34px; gap: .4rem; align-items: center; max-width: 560px; }
+.avulso-linha .btn-icon-round { width: 32px; height: 32px; }
+.total-itens { display: flex; justify-content: flex-end; align-items: baseline; gap: 1rem; padding: .6rem .4rem 0; border-top: 2px solid var(--lilas-escuro); font-weight: 700; color: var(--lilas-profundo); }
+.adicionais-lista { list-style: none; padding: 0; margin: .3rem 0 0; font-size: .85rem; color: var(--lilas-escuro); }
+.adicionais-lista small { font-weight: 700; }
+
+/* Catálogo: lista de adicionais */
+.lista-adicionais { list-style: none; padding: 0; margin: 0; }
+.lista-adicionais li { display: flex; align-items: center; gap: .6rem; padding: .5rem 0; border-bottom: 1px dashed var(--borda-lilas); }
+.lista-adicionais li:last-child { border-bottom: 0; }
+.lista-adicionais li > span:first-child { flex: 1; }
+.lista-adicionais li strong { color: var(--lilas-escuro); white-space: nowrap; }
+.lista-adicionais li.inativo { opacity: .55; }
+
+/* =========================================================
+   Fotos da arte
+   ========================================================= */
+.upload-box { padding: 1rem; border-radius: 14px; background: var(--lilas-claro); border: 2px dashed var(--borda-lilas); }
+.galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+.galeria-item { margin: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--borda-lilas); background: #fff; display: flex; flex-direction: column; }
+.galeria-thumb { display: block; aspect-ratio: 4 / 3; background: #F6F0F8; }
+.galeria-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }
+.galeria-thumb:hover img { transform: scale(1.04); }
+.galeria-pdf { height: 100%; display: grid; place-items: center; font-weight: 700; color: var(--lilas-escuro); font-size: 1.1rem; }
+.galeria-pdf i { font-size: 2.2rem; display: block; }
+.galeria-item figcaption { padding: .55rem .7rem .6rem; }
+.arq-badge { display: inline-block; padding: .15rem .55rem; border-radius: 999px; font-size: .7rem; font-weight: 700; background: var(--paper-2); color: var(--ink-soft); }
+.arq-arteaprovada { border: 2px solid #6FA27A; }
+.arq-arteaprovada .arq-badge { background: #DCE6DA; color: #2F5535; }
+.arq-rascunho .arq-badge { background: var(--lilas-claro); color: var(--lilas-escuro); }
+.arq-referencia .arq-badge { background: #E1E9F5; color: #2F4E7A; }
+
+/* =========================================================
+   Agenda (calendário)
+   ========================================================= */
+.agenda-mes { font-family: var(--font-display); font-size: 1.15rem; color: var(--lilas-profundo); min-width: 170px; text-align: center; }
+.calendario { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-semana { padding: .6rem; text-align: center; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; background: var(--lilas-claro); color: var(--lilas-escuro); }
+.cal-dia { min-height: 128px; padding: 6px; border-right: 1px solid rgba(120, 72, 144, .12); border-bottom: 1px solid rgba(120, 72, 144, .12); display: flex; flex-direction: column; gap: 4px; background: #fff; }
+.cal-dia:nth-child(7n) { border-right: 0; }
+.cal-dia.fora { background: #FAF7FB; }
+.cal-dia.fora .cal-numero span { color: #C3B6CA; }
+.cal-dia.domingo { background: #FCFAFD; }
+.cal-dia.hoje { background: #F6EEF9; box-shadow: inset 0 0 0 2px var(--lilas); }
+.cal-numero { display: flex; justify-content: space-between; align-items: center; }
+.cal-numero span { font-weight: 700; color: var(--lilas-profundo); }
+.cal-dia.hoje .cal-numero span { background: var(--lilas); color: #fff; border-radius: 50%; width: 26px; height: 26px; display: grid; place-items: center; }
+.cal-numero small { font-size: .7rem; font-weight: 700; color: var(--lilas-escuro); background: var(--lilas-claro); border-radius: 999px; padding: 0 .45rem; }
+.cal-pedido {
+  display: flex; align-items: center; gap: .3rem; padding: .2rem .45rem; border-radius: 8px; font-size: .75rem; line-height: 1.25;
+  text-decoration: none; overflow: hidden; white-space: nowrap; border-left: 3px solid rgba(0, 0, 0, .15);
+}
+.cal-pedido span { font-weight: 700; }
+.cal-pedido small { overflow: hidden; text-overflow: ellipsis; opacity: .85; }
+.cal-pedido:hover { filter: brightness(.95); }
+.cal-pedido.atrasado { background: #F9DEDC !important; color: #8F3E44 !important; border-left-color: var(--perigo); }
+.cal-pedido.status-entregue { opacity: .65; }
+.cal-mais { font-size: .75rem; font-weight: 700; color: var(--lilas-escuro); text-decoration: none; padding-left: .3rem; }
+.cal-legenda { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: .8rem; font-size: .82rem; color: var(--ink-soft); }
+.cal-legenda span { display: inline-flex; align-items: center; gap: .35rem; }
+.cal-cor { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
+.cal-cor.cal-atrasado { background: #F9DEDC; border: 1px solid var(--perigo); }
+
+/* Pedido: mudar a data de entrega */
+.mudar-data-box { margin-top: .6rem; padding: .8rem 1rem; border-radius: 12px; background: var(--lilas-claro); border: 1px solid var(--borda-lilas); max-width: 560px; }

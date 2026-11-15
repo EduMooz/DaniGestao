@@ -20,6 +20,7 @@
     {
       <a class="btn btn-outline-ink" href="@whats" target="_blank" rel="noopener" title="Abre o WhatsApp com uma mensagem pronta para esta etapa"><i class="bi bi-whatsapp me-1"></i> Mandar mensagem</a>
     }
+    <a class="btn btn-outline-ink" asp-action="Orcamento" asp-route-id="@Model.Id" target="_blank"><i class="bi bi-file-earmark-pdf me-1"></i> Orçamento (PDF)</a>
     <a class="btn btn-outline-ink" asp-action="Editar" asp-route-id="@Model.Id"><i class="bi bi-pencil me-1"></i> Editar</a>
     @if (proximo is not null)
     {
@@ -81,20 +82,130 @@ else
               <tr>
                 <td class="fw-bold">@item.Produto</td>
                 <td class="text-center">@item.Quantidade</td>
-                <td class="pre-line">@item.Personalizacao</td>
+                <td>
+                  <span class="pre-line">@item.Personalizacao</span>
+                  @if (item.Adicionais.Count > 0)
+                  {
+                    <ul class="adicionais-lista">
+                      @foreach (var ad in item.Adicionais)
+                      {
+                        <li><i class="bi bi-stars"></i> @ad.Descricao <small>+@ad.Valor.ToString("C")</small></li>
+                      }
+                    </ul>
+                  }
+                </td>
                 <td class="text-end text-nowrap">@item.PrecoUnitario.ToString("C")</td>
                 <td class="text-end text-nowrap fw-bold">@item.Subtotal.ToString("C")</td>
               </tr>
             }
           </tbody>
           <tfoot>
+            @if (Model.ValorFrete > 0)
+            {
+              <tr>
+                <td colspan="4" class="text-end text-muted-ink">Itens (@Model.QuantidadeItens unidades)</td>
+                <td class="text-end text-nowrap">@Model.ValorItens.ToString("C")</td>
+              </tr>
+              <tr>
+                <td colspan="4" class="text-end text-muted-ink"><i class="bi bi-truck"></i> Frete</td>
+                <td class="text-end text-nowrap">@Model.ValorFrete.ToString("C")</td>
+              </tr>
+            }
             <tr>
-              <td colspan="4" class="text-end">Total (@Model.QuantidadeItens unidades)</td>
+              <td colspan="4" class="text-end">Total @(Model.ValorFrete > 0 ? "" : $"({Model.QuantidadeItens} unidades)")</td>
               <td class="text-end text-nowrap total-pedido">@Model.ValorTotal.ToString("C")</td>
             </tr>
           </tfoot>
         </table>
       </div>
+    </section>
+
+    <!-- Fotos da arte -->
+    <section class="paper-card mb-4" id="fotos">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h2 class="block-title mb-0"><i class="bi bi-images"></i> Fotos da arte <span class="count">@Model.Arquivos.Count</span></h2>
+        <button class="btn btn-outline-ink btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#formFotos" aria-expanded="@(Model.Arquivos.Count == 0 ? "true" : "false")">
+          <i class="bi bi-cloud-upload me-1"></i> Enviar fotos
+        </button>
+      </div>
+
+      <div class="collapse @(Model.Arquivos.Count == 0 ? "show" : "")" id="formFotos">
+        <form asp-action="EnviarArquivos" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" class="upload-box mb-3">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+              <label class="form-label small" for="arquivos">Fotos ou PDF</label>
+              <input type="file" class="form-control" id="arquivos" name="arquivos" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.pdf" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small" for="tipoArquivo">O que é</label>
+              <select class="form-select" id="tipoArquivo" name="tipo">
+                @foreach (var t in Enum.GetValues<TipoArquivo>())
+                {
+                  if (t == TipoArquivo.Rascunho)
+                  {
+                    <option value="@t" selected>@t.Nome()</option>
+                  }
+                  else
+                  {
+                    <option value="@t">@t.Nome()</option>
+                  }
+                }
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small" for="descArquivo">Descrição <span class="text-muted-ink">(opcional)</span></label>
+              <input type="text" class="form-control" id="descArquivo" name="descricao" maxlength="200" placeholder="Ex.: versão 2, capa">
+            </div>
+            <div class="col-md-1 d-grid">
+              <button type="submit" class="btn btn-primaria" title="Enviar"><i class="bi bi-upload"></i></button>
+            </div>
+          </div>
+          <small class="text-muted-ink d-block mt-2">JPG, PNG, WEBP, GIF ou PDF, até 10 MB cada. Dá para escolher várias de uma vez. As fotos ficam guardadas no computador da Dani (não vão para o GitHub).</small>
+        </form>
+      </div>
+
+      @if (Model.Arquivos.Count == 0)
+      {
+        <p class="empty-line mb-0">Nenhuma foto ainda. Envie a referência da cliente, os rascunhos e a arte aprovada.</p>
+      }
+      else
+      {
+        <div class="galeria">
+          @foreach (var arq in Model.Arquivos.OrderBy(a => a.Tipo).ThenByDescending(a => a.EnviadoEm))
+          {
+            <figure class="galeria-item @arq.Tipo.Css()">
+              <a asp-action="Arquivo" asp-route-id="@arq.Id" target="_blank" class="galeria-thumb" title="Abrir @arq.NomeOriginal">
+                @if (arq.EhImagem)
+                {
+                  <img src="@Url.Action("Arquivo", new { id = arq.Id })" alt="@arq.NomeOriginal" loading="lazy">
+                }
+                else
+                {
+                  <span class="galeria-pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</span>
+                }
+              </a>
+              <figcaption>
+                <span class="arq-badge">@arq.Tipo.Nome()</span>
+                @if (!string.IsNullOrWhiteSpace(arq.Descricao)) { <span class="d-block small fw-bold">@arq.Descricao</span> }
+                <small class="text-muted-ink d-block">@arq.EnviadoEm.ToString("dd/MM/yyyy HH:mm") · @arq.TamanhoTexto</small>
+                <div class="d-flex gap-1 mt-1">
+                  @if (arq.Tipo != TipoArquivo.ArteAprovada)
+                  {
+                    <form asp-action="AlterarTipoArquivo" asp-route-id="@Model.Id" asp-route-arquivoId="@arq.Id" method="post">
+                      <input type="hidden" name="tipo" value="@TipoArquivo.ArteAprovada">
+                      <button type="submit" class="btn btn-link btn-sm p-0" title="Marcar como arte aprovada"><i class="bi bi-patch-check"></i> aprovar</button>
+                    </form>
+                  }
+                  <form asp-action="ExcluirArquivo" asp-route-id="@Model.Id" asp-route-arquivoId="@arq.Id" method="post" class="ms-auto"
+                        onsubmit="return confirm('Excluir este arquivo?');">
+                    <button type="submit" class="btn btn-link btn-sm p-0 text-danger" title="Excluir"><i class="bi bi-trash"></i></button>
+                  </form>
+                </div>
+              </figcaption>
+            </figure>
+          }
+        </div>
+      }
     </section>
 
     <!-- Materiais utilizados -->
@@ -119,7 +230,7 @@ else
       }
       else
       {
-        var custoMateriais = Model.Materiais.Sum(pm => pm.Material is null ? 0 : Math.Round((decimal)pm.Quantidade * pm.Material.ValorUnitario, 2));
+        var custoMateriais = Model.Materiais.Sum(pm => pm.Material is null ? 0 : Math.Round((decimal)pm.Quantidade * pm.Material.CustoUnitario, 2));
         <div class="table-responsive">
           <table class="table table-papel align-middle mb-0">
             <thead>
@@ -143,7 +254,7 @@ else
                   </td>
                   <td class="text-center text-nowrap">@m?.TipoMedida.Formatar(pm.Quantidade)</td>
                   <td class="text-center text-nowrap @(m is not null && m.EmFalta ? "falta-pagar" : "text-muted-ink")">@m?.QuantidadeTexto</td>
-                  <td class="text-end text-nowrap">@(m is null ? "—" : Math.Round((decimal)pm.Quantidade * m.ValorUnitario, 2).ToString("C"))</td>
+                  <td class="text-end text-nowrap">@(m is null ? "—" : Math.Round((decimal)pm.Quantidade * m.CustoUnitario, 2).ToString("C"))</td>
                 </tr>
               }
             </tbody>
@@ -155,8 +266,8 @@ else
               @if (Model.ValorTotal > 0)
               {
                 <tr>
-                  <td colspan="3" class="text-end text-muted-ink">Sobra (total do pedido − materiais)</td>
-                  <td class="text-end text-nowrap fw-bold">@((Model.ValorTotal - custoMateriais).ToString("C"))</td>
+                  <td colspan="3" class="text-end text-muted-ink">Sobra (itens − materiais @(Model.ValorFrete > 0 ? "— sem o frete" : ""))</td>
+                  <td class="text-end text-nowrap fw-bold">@((Model.ValorItens - custoMateriais).ToString("C"))</td>
                 </tr>
               }
             </tfoot>
@@ -183,15 +294,43 @@ else
         <dt>Data do pedido</dt>
         <dd>@Model.DataPedido.ToString("dd/MM/yyyy")</dd>
         <dt>Prazo de entrega</dt>
-        <dd class="@(Model.Atrasado ? "text-atraso fw-bold" : "")">
-          @Model.DataEntrega.ToString("dddd, dd/MM/yyyy")
-          @if (Model.Atrasado) { <span>(atrasado)</span> }
+        <dd>
+          <span class="@(Model.Atrasado ? "text-atraso fw-bold" : "")">
+            @Model.DataEntrega.ToString("dddd, dd/MM/yyyy")
+            @if (Model.Atrasado) { <span>(atrasado)</span> }
+          </span>
+          @if (Model.Status != StatusPedido.Cancelado)
+          {
+            <button class="btn btn-link btn-sm p-0 ms-2" type="button" data-bs-toggle="collapse" data-bs-target="#mudarData" aria-expanded="false">
+              <i class="bi bi-calendar-event"></i> mudar data
+            </button>
+            <div class="collapse" id="mudarData">
+              <form asp-action="AlterarEntrega" asp-route-id="@Model.Id" method="post" class="mudar-data-box">
+                <div class="row g-2 align-items-end">
+                  <div class="col-sm-5">
+                    <label class="form-label small" for="novaData">Nova data</label>
+                    <input type="date" class="form-control" id="novaData" name="novaData" value="@Model.DataEntrega.ToString("yyyy-MM-dd")"
+                           min="@Model.DataPedido.ToString("yyyy-MM-dd")" required>
+                  </div>
+                  <div class="col-sm-5">
+                    <label class="form-label small" for="motivoData">Motivo <span class="text-muted-ink">(opcional)</span></label>
+                    <input type="text" class="form-control" id="motivoData" name="motivo" maxlength="100" placeholder="Ex.: cliente pediu">
+                  </div>
+                  <div class="col-sm-2 d-grid">
+                    <button type="submit" class="btn btn-primaria" title="Salvar nova data"><i class="bi bi-check-lg"></i></button>
+                  </div>
+                </div>
+                <small class="text-muted-ink d-block mt-1">A mudança fica anotada nas observações do pedido.</small>
+              </form>
+            </div>
+          }
         </dd>
         <dt>@Model.FormaEntrega.Nome()</dt>
         <dd>
           @if (Model.FormaEntrega == FormaEntrega.Entrega)
           {
             <i class="bi bi-truck me-1"></i>@(Model.EnderecoFinal ?? "(sem endereço)")
+            @if (Model.ValorFrete > 0) { <span class="d-block small text-muted-ink">Frete: @Model.ValorFrete.ToString("C")</span> }
           }
           else
           {
@@ -214,7 +353,7 @@ else
       <p class="mb-2"><span class="mini-badge ms-0">@Model.CondicaoPagamento.Nome()</span> <small class="text-muted-ink">@Model.CondicaoPagamento.Descricao()</small></p>
 
       <ul class="resumo-list">
-        <li><span>Total</span><strong>@Model.ValorTotal.ToString("C")</strong></li>
+        <li><span>Total @(Model.ValorFrete > 0 ? "(com frete)" : "")</span><strong>@Model.ValorTotal.ToString("C")</strong></li>
         @if (Model.CondicaoPagamento == CondicaoPagamento.Metade)
         {
           <li><span>Entrada (50%)</span><strong>@Model.EntradaNecessaria.ToString("C")</strong></li>
