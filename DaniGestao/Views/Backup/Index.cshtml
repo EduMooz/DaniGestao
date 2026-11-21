@@ -1,0 +1,182 @@
+@model BackupViewModel
+@{
+    ViewData["Title"] = "Backup";
+    var cfg = Model.Configuracao;
+    string Quando(DateTime d) =>
+        d.Date == DateTime.Today ? $"hoje às {d:HH:mm}"
+        : d.Date == DateTime.Today.AddDays(-1) ? $"ontem às {d:HH:mm}"
+        : $"{d:dd/MM/yyyy} às {d:HH:mm}";
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Segurança dos dados</p>
+    <h1 class="page-title">Backup <em>automático</em></h1>
+    <p class="text-muted-ink mb-0 mt-1">Todo dia o sistema guarda uma cópia dos clientes, pedidos, estoque e fotos. Os últimos @BackupServico.QuantidadeGuardada backups ficam guardados.</p>
+  </div>
+  <form asp-action="FazerAgora" method="post">
+    <button type="submit" class="btn btn-primaria"><i class="bi bi-cloud-arrow-up me-1"></i> Fazer backup agora</button>
+  </form>
+</div>
+
+<!-- Situação -->
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="stat-card" style="--c: @(Model.Aviso is null ? "#DCE6DA" : "#FBEFCB")">
+      <span class="stat-label"><i class="bi @(Model.Aviso is null ? "bi-shield-check" : "bi-exclamation-triangle")"></i> Situação</span>
+      <strong class="stat-money">@(Model.Aviso is null ? "Em dia" : "Atenção")</strong>
+      <small class="text-muted-ink">@(Model.Aviso is null ? "o backup de hoje já foi feito" : Model.Aviso)</small>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card" style="--c: var(--lilas-claro)">
+      <span class="stat-label"><i class="bi bi-clock-history"></i> Último backup</span>
+      <strong class="stat-money">@(cfg.UltimoBackup is DateTime ultimo ? Quando(ultimo) : "nenhum ainda")</strong>
+      <small class="text-muted-ink">próximo: automático, uma vez por dia</small>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card" style="--c: #fff">
+      <span class="stat-label"><i class="bi bi-folder2-open"></i> Pasta em uso @(Model.UsandoPadrao ? "(padrão)" : "")</span>
+      <strong class="caminho-backup">@Model.PastaAtual</strong>
+    </div>
+  </div>
+</div>
+
+@if (cfg.UltimaTentativaFalhou)
+{
+  <div class="alert alert-papel alert-erro mb-4">
+    <i class="bi bi-x-octagon me-1"></i>
+    A última tentativa (@Quando(cfg.UltimoErroEm!.Value)) falhou: @cfg.UltimoErro
+    <div class="small mt-1">Confira se a pasta existe, se o OneDrive/Google Drive está aberto ou se o pendrive está conectado. O sistema tenta de novo a cada 30 minutos.</div>
+  </div>
+}
+
+<div class="row g-4">
+  <div class="col-xxl-7">
+    <!-- Onde guardar -->
+    <section class="paper-card form-papel mb-4">
+      <h2 class="block-title"><i class="bi bi-folder2-open"></i> Onde guardar</h2>
+      <form asp-action="DefinirPasta" method="post">
+        <label class="form-label" for="campoPasta">Pasta do backup</label>
+        <div class="input-group">
+          <input class="form-control" id="campoPasta" name="pasta" value="@(Model.UsandoPadrao ? "" : Model.PastaAtual)"
+                 placeholder="@BackupServico.PastaPadrao" autocomplete="off">
+          <button class="btn btn-primaria" type="submit"><i class="bi bi-check-lg me-1"></i> Salvar</button>
+        </div>
+        <small class="text-muted-ink">Deixe em branco para usar a pasta Documentos deste computador.</small>
+
+        @if (Model.Sugestoes.Count > 0)
+        {
+          <p class="form-label mt-3 mb-2">Encontrados neste computador (clique para usar):</p>
+          <div class="d-flex flex-wrap gap-2">
+            @foreach (var s in Model.Sugestoes)
+            {
+              <button type="button" class="btn btn-outline-ink btn-sm" data-pasta="@s.Caminho" title="@s.Caminho">
+                <i class="bi @s.Icone me-1"></i> @s.Nome
+              </button>
+            }
+          </div>
+        }
+      </form>
+
+      <div class="dica-backup mt-4">
+        <i class="bi bi-cloud-check"></i>
+        <div>
+          <strong>Para guardar na nuvem (OneDrive ou Google Drive)</strong>
+          <p class="mb-0">Com o aplicativo do OneDrive ou do Google Drive instalado e conectado, escolha uma pasta dentro dele.
+            O sistema salva o backup nessa pasta e o aplicativo envia para a nuvem sozinho. Se um dia trocar de serviço, é só mudar a pasta aqui.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lista -->
+    <h2 class="block-title"><i class="bi bi-archive"></i> Backups guardados <span class="count">@Model.Backups.Count</span></h2>
+    @if (Model.Backups.Count == 0)
+    {
+      <p class="empty-line">Nenhum backup nesta pasta ainda. Clique em <strong>Fazer backup agora</strong> para criar o primeiro.</p>
+    }
+    else
+    {
+      <div class="paper-card p-0 overflow-hidden">
+        <div class="table-responsive">
+          <table class="table table-papel align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th class="d-none d-lg-table-cell">Arquivo</th>
+                <th class="text-end">Tamanho</th>
+                <th class="text-end">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (var b in Model.Backups)
+              {
+                <tr>
+                  <td>
+                    @Quando(b.Data)
+                    @if (b.AntesDeRestaurar)
+                    {
+                      <small class="d-block text-muted-ink">estado antes de uma restauração</small>
+                    }
+                  </td>
+                  <td class="d-none d-lg-table-cell"><small class="text-muted-ink">@b.Nome</small></td>
+                  <td class="text-end text-nowrap">@b.TamanhoTexto</td>
+                  <td class="text-end text-nowrap">
+                    <a class="btn btn-sm btn-outline-ink" asp-action="Baixar" asp-route-nome="@b.Nome" title="Baixar este backup"><i class="bi bi-download"></i></a>
+                    <form asp-action="Restaurar" method="post" class="d-inline"
+                          onsubmit="return confirm('Restaurar este backup? Os dados atuais serão substituídos pelos desta data. Antes disso, o sistema guarda um backup do estado atual.');">
+                      <input type="hidden" name="nome" value="@b.Nome">
+                      <button type="submit" class="btn btn-sm btn-outline-ink" title="Voltar o sistema para esta data"><i class="bi bi-arrow-counterclockwise me-1"></i> Restaurar</button>
+                    </form>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+  </div>
+
+  <div class="col-xxl-5">
+    <!-- Restaurar de arquivo -->
+    <section class="paper-card form-papel mb-4">
+      <h2 class="block-title"><i class="bi bi-upload"></i> Restaurar de um arquivo</h2>
+      <p class="text-muted-ink small">Use quando trocar ou formatar o computador: instale o sistema, baixe da nuvem o backup mais recente (.zip) e escolha aqui.</p>
+      <form asp-action="RestaurarArquivo" method="post" enctype="multipart/form-data">
+        <input type="file" name="arquivo" accept=".zip" class="form-control mb-3" required>
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" name="confirmar" value="true" id="confirmarRestauracao" required>
+          <label class="form-check-label" for="confirmarRestauracao">Entendo que os dados atuais serão substituídos pelos do backup.</label>
+        </div>
+        <button class="btn btn-outline-ink" type="submit"><i class="bi bi-arrow-counterclockwise me-1"></i> Restaurar</button>
+      </form>
+    </section>
+
+    <!-- Como funciona -->
+    <section class="paper-card">
+      <h2 class="block-title"><i class="bi bi-info-circle"></i> Como funciona</h2>
+      <ul class="resumo-list small">
+        <li><span>O que vai no backup</span><strong>banco de dados + fotos</strong></li>
+        <li><span>Backup automático</span><strong>1 por dia</strong></li>
+        <li><span>Backups guardados</span><strong>últimos @BackupServico.QuantidadeGuardada</strong></li>
+        <li><span>Aviso no Painel</span><strong>após @BackupServico.DiasParaAviso dias sem backup</strong></li>
+        <li><span>Antes de restaurar</span><strong>guarda o estado atual</strong></li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+@section Scripts {
+  <script>
+    // Botões de sugestão: preenchem o campo da pasta
+    document.querySelectorAll("[data-pasta]").forEach((botao) =>
+      botao.addEventListener("click", () => {
+        const campo = document.getElementById("campoPasta");
+        campo.value = botao.dataset.pasta;
+        campo.focus();
+      })
+    );
+  </script>
+}

@@ -17,6 +17,15 @@
   </div>
 </div>
 
+@if (Model.AvisoBackup is not null)
+{
+  <div class="alert alert-papel alert-aviso d-flex flex-wrap align-items-center gap-2 mb-4" role="alert">
+    <i class="bi bi-cloud-slash"></i>
+    <span><strong>Backup:</strong> @Model.AvisoBackup</span>
+    <a class="link-arrow ms-auto" asp-controller="Backup" asp-action="Index">Ver backup</a>
+  </div>
+}
+
 <!-- Números -->
 <div class="row g-3 mb-4">
   <div class="col-6 col-xl">

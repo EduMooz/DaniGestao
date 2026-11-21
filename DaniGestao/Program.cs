@@ -1,5 +1,6 @@
 using System.Globalization;
 using DaniGestao.Data;
+using DaniGestao.Servicos;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
@@ -34,6 +35,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.SlidingExpiration = true;
     });
 builder.Services.AddAuthorization();
+
+// ---------- Backup (pasta escolhida: OneDrive, Google Drive, pendrive...) ----------
+builder.Services.AddSingleton<BackupServico>();
+builder.Services.AddHostedService<BackupAutomatico>(); // um backup automático por dia
 
 var app = builder.Build();
 

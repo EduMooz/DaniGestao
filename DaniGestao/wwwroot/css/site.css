@@ -643,3 +643,9 @@ body { background-image: radial-gradient(rgba(120, 72, 144, .09) 1px, transparen
 
 /* Pedido: mudar a data de entrega */
 .mudar-data-box { margin-top: .6rem; padding: .8rem 1rem; border-radius: 12px; background: var(--lilas-claro); border: 1px solid var(--borda-lilas); max-width: 560px; }
+
+/* ---------- Backup ---------- */
+.caminho-backup { display: block; font-size: .95rem; font-weight: 700; word-break: break-all; margin-top: .35rem; }
+.dica-backup { display: flex; gap: .9rem; align-items: flex-start; background: var(--lilas-claro); border-radius: 16px; padding: 1rem 1.1rem; }
+.dica-backup > i { font-size: 1.6rem; color: var(--lilas-escuro); line-height: 1; }
+.dica-backup p { font-size: .9rem; margin-top: .25rem; }

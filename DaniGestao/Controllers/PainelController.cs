@@ -1,13 +1,14 @@
 using DaniGestao.Data;
 using DaniGestao.Models;
 using DaniGestao.Models.ViewModels;
+using DaniGestao.Servicos;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace DaniGestao.Controllers;
 
 /// <summary>Tela inicial: o resumo do dia (a "lousa digital").</summary>
-public class PainelController(PapelariaContext db) : BaseController
+public class PainelController(PapelariaContext db, BackupServico backup) : BaseController
 {
     public async Task<IActionResult> Index()
     {
@@ -45,7 +46,8 @@ public class PainelController(PapelariaContext db) : BaseController
             VendidoMes = pedidos
                 .Where(p => p.DataPedido >= inicioMes && p.Status != StatusPedido.Orcamento)
                 .Sum(p => p.ValorTotal),
-            RecebidoMes = pedidos.SelectMany(p => p.Pagamentos).Where(pg => pg.Data >= inicioMes).Sum(pg => pg.Valor)
+            RecebidoMes = pedidos.SelectMany(p => p.Pagamentos).Where(pg => pg.Data >= inicioMes).Sum(pg => pg.Valor),
+            AvisoBackup = backup.Aviso()
         };
         vm.ValorAReceber = vm.AReceber.Sum(p => p.ValorRestante);
 

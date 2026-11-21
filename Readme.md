@@ -26,6 +26,7 @@ Foi feito em ASP.NET Core MVC (.NET 10) com banco SQLite e pensado para uso no *
 | **Estoque** | Materiais controlados por **unidade, peso (kg) ou metragem (m)**, com decimais; preço informado **pelo valor unitário** (calcula o total) **ou pelo valor total** (calcula o unitário); **frete da compra opcional** (dividido pela quantidade e somado ao custo de cada unidade); alertas "comprar" e "esgotado"; entrada (+) e saída (−) |
 | **Histórico do estoque** | Todas as entradas e saídas de cada material (cadastro, compra, uso avulso, ajuste, baixa e devolução de pedido), com data, quantidade, saldo, valor e pedido relacionado; filtros por material, tipo e período |
 | **Relatório do mês** | Vendido, recebido, custo dos materiais usados, sobra estimada, ticket médio, recebimentos por forma de pagamento, produtos mais vendidos, melhores clientes, materiais mais usados e gráfico dos últimos 6 meses; pode ser impresso ou salvo em PDF |
+| **Backup** | Backup **automático diário** (banco + fotos) numa pasta escolhida — OneDrive, Google Drive, pendrive ou Documentos; botões **Fazer backup agora**, **Baixar** e **Restaurar**; guarda os últimos 30; aviso no Painel quando falha ou passa de 3 dias sem backup |
 
 ## Regras de pagamento do atelier (aplicadas pelo sistema)
 
@@ -70,6 +71,17 @@ Para cliente que **não é recorrente**, o sistema também **não deixa cadastra
 - Os dados do atelier no orçamento (nome, WhatsApp, Instagram, e-mail, cidade, chave Pix e validade) ficam em `appsettings.json`, na seção `Atelier`.
 - **Fotos da arte**: JPG, PNG, WEBP, GIF ou PDF (até 10 MB cada), marcadas como referência, rascunho, arte aprovada ou outro. A arte aprovada aparece no orçamento.
 - As fotos ficam na pasta `DaniGestao/Arquivos/pedidos/{número do pedido}`, **fora do `wwwroot`** (só abrem com login) e **fora do GitHub** (`.gitignore`). Ao excluir o pedido, a pasta é apagada.
+
+## Backup (OneDrive ou Google Drive)
+
+O sistema **não se conecta direto à nuvem**. Ele salva o backup numa pasta do computador; se essa pasta estiver dentro do **OneDrive** ou do **Google Drive para computador**, o aplicativo deles envia o arquivo para a nuvem sozinho. Assim funciona com qualquer um dos dois (ou com um pendrive), e trocar de serviço é só mudar a pasta na tela **Backup**. Ligar o sistema às APIs do Google/Microsoft exigiria cadastro de aplicativo, login OAuth e guarda de tokens — desnecessário para um sistema que roda num computador só.
+
+- **O que vai no backup:** um `.zip` (`backup-AAAA-MM-DD_HHMMSS.zip`) com uma cópia do banco feita com `VACUUM INTO` (segura mesmo com o sistema aberto) e a pasta `Arquivos` (fotos dos pedidos).
+- **Automático:** um por dia, 30 segundos depois de abrir o sistema ou, se ele ficar aberto, na virada do dia (verifica a cada 30 minutos, via `BackgroundService`). Se falhar, tenta de novo a cada 30 minutos.
+- **Pasta:** escolhida na tela (o sistema sugere o OneDrive, o Google Drive e pendrives que encontrar). Sem escolha, usa `Documentos\DaniGestao-Backups`. A pasta e a data do último backup ficam em `backup.json`, fora do banco — restaurar um backup antigo não muda essa configuração.
+- **Limpeza:** ficam os **30 mais recentes**; os mais antigos são apagados.
+- **Restaurar:** de um backup da lista ou de um `.zip` enviado (computador novo). O sistema confere se o arquivo é mesmo um backup, **guarda o estado atual antes** (`...-antes-de-restaurar.zip`), copia o banco com a API de backup do SQLite, troca as fotos e atualiza o banco se o backup for de uma versão anterior.
+- **Aviso no Painel:** quando a última tentativa falhou (pasta não existe, pendrive desconectado...) ou quando passa de 3 dias sem backup.
 
 ## Como rodar (Visual Studio)
 
@@ -131,9 +143,10 @@ DaniGestao/
 │                             ArquivoPedido, Usuario, enums e validações (CPF/CEP)
 ├── Data/                   → PapelariaContext (EF Core) e DbInicializador (dados iniciais
 │                             e atualização do banco sem perder dados)
-├── Servicos/               → SenhaHelper (hash da senha), WhatsApp (links com mensagem pronta)
-│                             e HistoricoEstoque (registro das movimentações)
-├── Controllers/            → Conta, Painel, Agenda, Pedidos, Clientes, Catalogo, Estoque, Relatorios
+├── Servicos/               → SenhaHelper (hash da senha), WhatsApp (links com mensagem pronta),
+│                             HistoricoEstoque (registro das movimentações) e BackupServico
+│                             (backup/restauração + BackupAutomatico, o backup diário)
+├── Controllers/            → Conta, Painel, Agenda, Pedidos, Clientes, Catalogo, Estoque, Relatorios, Backup
 ├── Views/                  → telas (Razor + Bootstrap 5)
 ├── Arquivos/               → fotos dos pedidos (criada sozinha, fora do GitHub)
 └── wwwroot/                → css/site.css, css/orcamento.css, js/site.js, js/pedido-form.js

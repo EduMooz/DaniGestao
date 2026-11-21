@@ -8,3 +8,7 @@ obj/
 
 # Fotos e arquivos dos pedidos (dados das clientes)
 Arquivos/
+
+# Configuração do backup (pasta e data do último backup, de cada computador)
+backup.json
+Arquivos-*/

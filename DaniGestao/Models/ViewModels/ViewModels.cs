@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using DaniGestao.Servicos;
 
 namespace DaniGestao.Models.ViewModels;
 
@@ -55,6 +56,9 @@ public class PainelViewModel
     public decimal ValorAReceber { get; set; }
     public decimal VendidoMes { get; set; }
     public decimal RecebidoMes { get; set; }
+
+    /// <summary>Aviso do backup (falhou / atrasado), ou null quando está em dia.</summary>
+    public string? AvisoBackup { get; set; }
 }
 
 /// <summary>Dados do Relatório do mês.</summary>
@@ -122,4 +126,15 @@ public class AgendaViewModel
     public List<Pedido> ProximosDias { get; set; } = [];
 
     public int TotalNoMes { get; set; }
+}
+
+/// <summary>Tela de backup.</summary>
+public class BackupViewModel
+{
+    public ConfiguracaoBackup Configuracao { get; set; } = new();
+    public string PastaAtual { get; set; } = "";
+    public bool UsandoPadrao { get; set; }
+    public List<ArquivoBackup> Backups { get; set; } = [];
+    public List<SugestaoPasta> Sugestoes { get; set; } = [];
+    public string? Aviso { get; set; }
 }
