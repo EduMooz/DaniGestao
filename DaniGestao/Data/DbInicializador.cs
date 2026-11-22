@@ -103,6 +103,98 @@ public static class DbInicializador
             );
             """);
         db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_ArquivosPedido_PedidoId" ON "ArquivosPedido" ("PedidoId");""");
+
+        // ---------- Precificação (versão da planilha da Dani) ----------
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "ConfiguracoesPrecificacao" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ConfiguracoesPrecificacao" PRIMARY KEY AUTOINCREMENT,
+                "SalarioDesejado" TEXT NOT NULL,
+                "DiasPorMes" INTEGER NOT NULL,
+                "HorasPorDia" INTEGER NOT NULL,
+                "PercentualLucroPadrao" TEXT NOT NULL,
+                "PercentualCartao" TEXT NOT NULL,
+                "InsumosIniciaisCarregados" INTEGER NOT NULL DEFAULT 0,
+                "ValorTaxaUrgencia" TEXT NOT NULL DEFAULT '15.0'
+            );
+            """);
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "CustosFixos" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_CustosFixos" PRIMARY KEY AUTOINCREMENT,
+                "Descricao" TEXT NOT NULL,
+                "Valor" TEXT NOT NULL,
+                "Observacao" TEXT NULL
+            );
+            """);
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "ProdutoMateriais" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ProdutoMateriais" PRIMARY KEY AUTOINCREMENT,
+                "ProdutoId" INTEGER NOT NULL,
+                "MaterialId" INTEGER NOT NULL,
+                "Quantidade" REAL NOT NULL,
+                CONSTRAINT "FK_ProdutoMateriais_Produtos_ProdutoId" FOREIGN KEY ("ProdutoId") REFERENCES "Produtos" ("Id") ON DELETE CASCADE,
+                CONSTRAINT "FK_ProdutoMateriais_Materiais_MaterialId" FOREIGN KEY ("MaterialId") REFERENCES "Materiais" ("Id") ON DELETE RESTRICT
+            );
+            """);
+        db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_ProdutoMateriais_ProdutoId" ON "ProdutoMateriais" ("ProdutoId");""");
+        db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_ProdutoMateriais_MaterialId" ON "ProdutoMateriais" ("MaterialId");""");
+
+        AdicionarColunaSeFaltar(db, "ConfiguracoesPrecificacao", "InsumosIniciaisCarregados", "INTEGER NOT NULL DEFAULT 0");
+        AdicionarColunaSeFaltar(db, "ConfiguracoesPrecificacao", "ValorTaxaUrgencia", "TEXT NOT NULL DEFAULT '15.0'");
+        AdicionarColunaSeFaltar(db, "Pedidos", "TaxaUrgencia", "TEXT NOT NULL DEFAULT '0.0'");
+        AdicionarColunaSeFaltar(db, "Produtos", "TempoProducaoMinutos", "INTEGER NOT NULL DEFAULT 0");
+        AdicionarColunaSeFaltar(db, "Produtos", "PercentualLucro", "TEXT NOT NULL DEFAULT '30.0'");
+        AdicionarColunaSeFaltar(db, "ItensPedido", "ProdutoId", "INTEGER NULL");
+        AdicionarColunaSeFaltar(db, "ItensPedido", "TempoPrevistoMinutos", "INTEGER NOT NULL DEFAULT 0");
+        AdicionarColunaSeFaltar(db, "Pedidos", "TempoRealMinutos", "INTEGER NULL");
+        AdicionarColunaSeFaltar(db, "Materiais", "ControlaEstoque", "INTEGER NOT NULL DEFAULT 1");
+        // Materiais de pedidos antigos foram escolhidos à mão: ficam como "extra" (DEFAULT 1) e não são recalculados
+        AdicionarColunaSeFaltar(db, "PedidoMateriais", "Extra", "INTEGER NOT NULL DEFAULT 1");
+
+        // Tabela nova: mensagens do WhatsApp cadastradas pela Dani
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "MensagensWhatsApp" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_MensagensWhatsApp" PRIMARY KEY AUTOINCREMENT,
+                "Chave" TEXT NOT NULL,
+                "Texto" TEXT NOT NULL
+            );
+            """);
+        db.Database.ExecuteSqlRaw("""CREATE UNIQUE INDEX IF NOT EXISTS "IX_MensagensWhatsApp_Chave" ON "MensagensWhatsApp" ("Chave");""");
+
+        ConverterUnidadesAntigas(db);
+    }
+
+    /// <summary>
+    /// Unidades novas (iguais às da planilha): un, cm e ml.
+    /// Metragem (m) vira centímetro: quantidades × 100 e valor por unidade ÷ 100 (o valor total não muda).
+    /// Peso (kg) vira unidade, com os mesmos números.
+    /// </summary>
+    private static void ConverterUnidadesAntigas(PapelariaContext db)
+    {
+        using var transacao = db.Database.BeginTransaction();
+        const string emMetro = """(SELECT "Id" FROM "Materiais" WHERE "TipoMedida" = 'Metragem')""";
+
+        db.Database.ExecuteSqlRaw($"""
+            UPDATE "PedidoMateriais" SET "Quantidade" = "Quantidade" * 100 WHERE "MaterialId" IN {emMetro};
+            """);
+        db.Database.ExecuteSqlRaw($"""
+            UPDATE "MovimentacoesEstoque"
+               SET "Quantidade" = "Quantidade" * 100,
+                   "SaldoDepois" = "SaldoDepois" * 100,
+                   "ValorUnitario" = printf('%.6f', CAST("ValorUnitario" AS REAL) / 100)
+             WHERE "MaterialId" IN {emMetro};
+            """);
+        db.Database.ExecuteSqlRaw("""
+            UPDATE "Materiais"
+               SET "QuantidadeAtual" = "QuantidadeAtual" * 100,
+                   "QuantidadeMinima" = "QuantidadeMinima" * 100,
+                   "ValorUnitario" = printf('%.6f', CAST("ValorUnitario" AS REAL) / 100),
+                   "FretePorUnidade" = printf('%.6f', CAST("FretePorUnidade" AS REAL) / 100),
+                   "TipoMedida" = 'Centimetro'
+             WHERE "TipoMedida" = 'Metragem';
+            """);
+        db.Database.ExecuteSqlRaw("""UPDATE "Materiais" SET "TipoMedida" = 'Unidade' WHERE "TipoMedida" = 'Peso';""");
+
+        transacao.Commit();
     }
 
     private static void AdicionarColunaSeFaltar(PapelariaContext db, string tabela, string coluna, string definicao)
@@ -127,6 +219,27 @@ public static class DbInicializador
         }
     }
 
+    /// <summary>Custos fixos da planilha da Dani (aba "Custos Fixos") — total R$ 3.654,79.</summary>
+    private static IEnumerable<CustoFixo> CustosFixosDaPlanilha() =>
+    [
+        new() { Descricao = "DAS", Valor = 90m },
+        new() { Descricao = "ChatGPT", Valor = 40m },
+        new() { Descricao = "Canva", Valor = 39.16m },
+        new() { Descricao = "Marketing", Valor = 100m },
+        new() { Descricao = "Manutenção maquinário", Valor = 300m },
+        new() { Descricao = "Telefone", Valor = 56m },
+        new() { Descricao = "Drive Criativa", Valor = 16.99m, Observacao = "Assinatura" },
+        new() { Descricao = "Clube Criativa", Valor = 59.29m, Observacao = "Assinatura até Jan/27" },
+        new() { Descricao = "Personalizados", Valor = 29.68m, Observacao = "Assinatura até Jan/27" },
+        new() { Descricao = "MDM", Valor = 224m, Observacao = "Assinatura" },
+        new() { Descricao = "10 passos", Valor = 112.42m, Observacao = "Assinatura até Nov/26" },
+        new() { Descricao = "Topos de Bolo", Valor = 37.25m, Observacao = "Assinatura até Set/26" },
+        new() { Descricao = "Investimento", Valor = 100m },
+        new() { Descricao = "Férias", Valor = 250m },
+        new() { Descricao = "13º Salário", Valor = 200m },
+        new() { Descricao = "Salário", Valor = 2000m }
+    ];
+
     public static void Popular(PapelariaContext db, IConfiguration config)
     {
         // Usuário da Dani (só na primeira vez)
@@ -142,10 +255,89 @@ public static class DbInicializador
             db.SaveChanges();
         }
 
-        // Dados de exemplo (ligado só em Development, ver appsettings.Development.json)
-        if (!config.GetValue<bool>("CarregarDadosDeExemplo") || db.Clientes.Any() || db.Materiais.Any())
-            return;
+        // Precificação: valores da planilha da Dani (só na primeira vez; depois ela altera na tela Precificação)
+        if (!db.ConfiguracoesPrecificacao.Any())
+        {
+            db.ConfiguracoesPrecificacao.Add(new ConfiguracaoPrecificacao());
+            if (!db.CustosFixos.Any())
+                db.CustosFixos.AddRange(CustosFixosDaPlanilha());
+            db.SaveChanges();
+        }
 
+        // Dados de exemplo (ligado só em Development, ver appsettings.Development.json)
+        if (config.GetValue<bool>("CarregarDadosDeExemplo") && !db.Clientes.Any() && !db.Materiais.Any())
+            CarregarExemplos(db);
+
+        // Insumos da planilha da Dani (uma vez só; os novos são cadastrados à mão no Estoque)
+        CarregarInsumosIniciais(db);
+        CorrigirValoresArredondados(db);
+    }
+
+    /// <summary>
+    /// Insumos cadastrados com o valor por unidade arredondado para 2 casas (ex.: R$ 0,10 em vez de R$ 0,096)
+    /// voltam para o valor exato da planilha (valor pago ÷ quantidade). Em quantidades grandes,
+    /// o arredondamento muda o custo da peça (219 impressões: R$ 21,90 em vez de R$ 21,02).
+    /// Só mexe quando o valor gravado é exatamente o arredondamento: um valor diferente (preço novo) não é tocado.
+    /// </summary>
+    private static void CorrigirValoresArredondados(PapelariaContext db)
+    {
+        var planilha = InsumosPlanilha.Lista
+            .Where(i => i.QuantidadeComprada > 0)
+            .GroupBy(i => i.Nome.ToLower())
+            .ToDictionary(g => g.Key, g => Math.Round(g.First().ValorPago / (decimal)g.First().QuantidadeComprada, 6));
+
+        var corrigiu = false;
+        foreach (var material in db.Materiais.ToList())
+        {
+            if (!planilha.TryGetValue(material.Nome.ToLower(), out var exato)) continue;
+            if (material.ValorUnitario != exato && material.ValorUnitario == Math.Round(exato, 2))
+            {
+                material.ValorUnitario = exato;
+                corrigiu = true;
+            }
+        }
+        if (corrigiu) db.SaveChanges();
+    }
+
+    /// <summary>
+    /// Cadastra os insumos da planilha que ainda não existem (pelo nome). Roda uma única vez:
+    /// se a Dani excluir algum depois, ele não volta.
+    /// Entram sem controle de estoque (a planilha tem a quantidade comprada, não a que tem hoje);
+    /// para controlar o estoque de um deles, é só editar, marcar a opção e informar a quantidade.
+    /// </summary>
+    private static void CarregarInsumosIniciais(PapelariaContext db)
+    {
+        var cfg = db.ConfiguracoesPrecificacao.OrderBy(c => c.Id).First();
+        if (cfg.InsumosIniciaisCarregados) return;
+
+        var nomes = db.Materiais.Select(m => m.Nome.ToLower()).ToList().ToHashSet();
+        var ptBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        foreach (var insumo in InsumosPlanilha.Lista)
+        {
+            if (!nomes.Add(insumo.Nome.ToLower())) continue;
+            db.Materiais.Add(new Material
+            {
+                Nome = insumo.Nome,
+                Categoria = insumo.Categoria,
+                TipoMedida = insumo.Medida,
+                ControlaEstoque = false,
+                QuantidadeAtual = insumo.QuantidadeComprada,
+                QuantidadeMinima = 0,
+                ValorUnitario = insumo.QuantidadeComprada > 0
+                    ? Math.Round(insumo.ValorPago / (decimal)insumo.QuantidadeComprada, 6)
+                    : insumo.ValorPago,
+                Observacoes = $"Compra: {insumo.ValorPago.ToString("C", ptBR)} por {insumo.Medida.Formatar(insumo.QuantidadeComprada)}",
+                AtualizadoEm = DateTime.Now
+            });
+        }
+
+        cfg.InsumosIniciaisCarregados = true;
+        db.SaveChanges();
+    }
+
+    /// <summary>Dados fictícios para demonstração (clientes, catálogo, materiais e pedidos).</summary>
+    private static void CarregarExemplos(PapelariaContext db)
+    {
         var hoje = DateTime.Today;
 
         // ---------- Clientes (fictícios) ----------
@@ -177,11 +369,24 @@ public static class DbInicializador
         var papelao = new Material { Nome = "Papelão para capas (Paraná 1,9 mm)", Categoria = "Papelão", TipoMedida = TipoMedida.Unidade, QuantidadeAtual = 14, QuantidadeMinima = 20, ValorUnitario = 6.50m, Observacoes = "Folha 80x100, corto no tamanho A5" };
         var offset = new Material { Nome = "Papel offset 90g A4", Categoria = "Papel", TipoMedida = TipoMedida.Unidade, QuantidadeAtual = 6, QuantidadeMinima = 3, ValorUnitario = 32.90m, Observacoes = "Pacote com 500 folhas (miolo)" };
         var couche = new Material { Nome = "Papel couché 150g A4", Categoria = "Papel", TipoMedida = TipoMedida.Unidade, QuantidadeAtual = 120, QuantidadeMinima = 50, ValorUnitario = 0.45m, Observacoes = "Revestimento das capas" };
-        var ilhos = new Material { Nome = "Ilhós dourado 5 mm", Categoria = "Ilhós", TipoMedida = TipoMedida.Peso, QuantidadeAtual = 0, QuantidadeMinima = 0.1, ValorUnitario = 180m, Observacoes = "Comprado por peso (aprox. 1.000 ilhós por kg)" };
-        var elastico = new Material { Nome = "Elástico roliço (fechamento)", Categoria = "Elástico", TipoMedida = TipoMedida.Metragem, QuantidadeAtual = 25, QuantidadeMinima = 10, ValorUnitario = 1.20m };
+        var ilhos = new Material { Nome = "Ilhós dourado 5 mm", Categoria = "Ilhós", TipoMedida = TipoMedida.Unidade, QuantidadeAtual = 0, QuantidadeMinima = 100, ValorUnitario = 0.18m, Observacoes = "Pacote com 1.000" };
+        var elastico = new Material { Nome = "Elástico roliço (fechamento)", Categoria = "Elástico", TipoMedida = TipoMedida.Centimetro, QuantidadeAtual = 2500, QuantidadeMinima = 1000, ValorUnitario = 0.012m };
+        var impressao = new Material { Nome = "Impressão colorida", Categoria = "Impressão", TipoMedida = TipoMedida.Unidade, ControlaEstoque = false, QuantidadeAtual = 2000, ValorUnitario = 0.096m, Observacoes = "Custo da tinta por página (sem controle de estoque)" };
         var wireDourado = new Material { Nome = "Wire-o 3/4\" dourado", Categoria = "Wire-o", TipoMedida = TipoMedida.Unidade, QuantidadeAtual = 8, QuantidadeMinima = 15, ValorUnitario = 1.80m };
         var wireBranco = new Material { Nome = "Wire-o 1\" branco", Categoria = "Wire-o", TipoMedida = TipoMedida.Unidade, QuantidadeAtual = 30, QuantidadeMinima = 15, ValorUnitario = 2.10m };
-        db.Materiais.AddRange(papelao, offset, couche, ilhos, elastico, wireDourado, wireBranco);
+        db.Materiais.AddRange(papelao, offset, couche, ilhos, elastico, wireDourado, wireBranco, impressao);
+
+        // Ficha de custo do Planner Permanente (exemplo)
+        var planner = db.Produtos.Local.First(p => p.Nome == "Planner Permanente");
+        planner.TempoProducaoMinutos = 60;
+        planner.Materiais =
+        [
+            new ProdutoMaterial { Material = papelao, Quantidade = 2 },
+            new ProdutoMaterial { Material = couche, Quantidade = 4 },
+            new ProdutoMaterial { Material = wireDourado, Quantidade = 1 },
+            new ProdutoMaterial { Material = elastico, Quantidade = 30 },
+            new ProdutoMaterial { Material = impressao, Quantidade = 120 }
+        ];
 
         // ---------- Pedidos (fictícios) ----------
         db.Pedidos.AddRange(
@@ -200,7 +405,7 @@ public static class DbInicializador
                     new PedidoMaterial { Material = papelao, Quantidade = 2 },
                     new PedidoMaterial { Material = couche, Quantidade = 4 },
                     new PedidoMaterial { Material = wireDourado, Quantidade = 1 },
-                    new PedidoMaterial { Material = elastico, Quantidade = 0.3 }
+                    new PedidoMaterial { Material = elastico, Quantidade = 30 }
                 ]
             },
             new Pedido
@@ -219,7 +424,7 @@ public static class DbInicializador
                     new PedidoMaterial { Material = papelao, Quantidade = 4 },
                     new PedidoMaterial { Material = offset, Quantidade = 1 },
                     new PedidoMaterial { Material = wireBranco, Quantidade = 2 },
-                    new PedidoMaterial { Material = elastico, Quantidade = 0.6 }
+                    new PedidoMaterial { Material = elastico, Quantidade = 60 }
                 ]
             },
             new Pedido
@@ -259,7 +464,7 @@ public static class DbInicializador
         db.SaveChanges();
 
         // ---------- Histórico do estoque (exemplo) ----------
-        var usadosNoPedidoDaBruna = new Dictionary<Material, double> { [papelao] = 4, [offset] = 1, [wireBranco] = 2, [elastico] = 0.6 };
+        var usadosNoPedidoDaBruna = new Dictionary<Material, double> { [papelao] = 4, [offset] = 1, [wireBranco] = 2, [elastico] = 60 };
         foreach (var m in new[] { papelao, offset, couche, elastico, wireDourado, wireBranco })
         {
             var inicial = m.QuantidadeAtual + usadosNoPedidoDaBruna.GetValueOrDefault(m);
@@ -270,8 +475,8 @@ public static class DbInicializador
             });
         }
         db.MovimentacoesEstoque.AddRange(
-            new MovimentacaoEstoque { Material = ilhos, Data = hoje.AddDays(-20).AddHours(15), Tipo = TipoMovimentacao.Entrada, Quantidade = 0.3, SaldoDepois = 0.3, ValorUnitario = ilhos.ValorUnitario, Observacao = "Entrada manual (compra/reposição)" },
-            new MovimentacaoEstoque { Material = ilhos, Data = hoje.AddDays(-3).AddHours(11), Tipo = TipoMovimentacao.Saida, Quantidade = -0.3, SaldoDepois = 0, ValorUnitario = ilhos.ValorUnitario, Observacao = "Saída manual (uso avulso)" });
+            new MovimentacaoEstoque { Material = ilhos, Data = hoje.AddDays(-20).AddHours(15), Tipo = TipoMovimentacao.Entrada, Quantidade = 300, SaldoDepois = 300, ValorUnitario = ilhos.ValorUnitario, Observacao = "Entrada manual (compra/reposição)" },
+            new MovimentacaoEstoque { Material = ilhos, Data = hoje.AddDays(-3).AddHours(11), Tipo = TipoMovimentacao.Saida, Quantidade = -300, SaldoDepois = 0, ValorUnitario = ilhos.ValorUnitario, Observacao = "Saída manual (uso avulso)" });
 
         var pedidoBruna = db.Pedidos.First(p => p.EstoqueBaixado);
         foreach (var (m, qtd) in usadosNoPedidoDaBruna)

@@ -17,6 +17,10 @@ public class PapelariaContext(DbContextOptions<PapelariaContext> options) : DbCo
     public DbSet<ItemAdicional> ItensAdicionais => Set<ItemAdicional>();
     public DbSet<ArquivoPedido> ArquivosPedido => Set<ArquivoPedido>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
+    public DbSet<ConfiguracaoPrecificacao> ConfiguracoesPrecificacao => Set<ConfiguracaoPrecificacao>();
+    public DbSet<CustoFixo> CustosFixos => Set<CustoFixo>();
+    public DbSet<ProdutoMaterial> ProdutoMateriais => Set<ProdutoMaterial>();
+    public DbSet<MensagemWhatsApp> Mensagens => Set<MensagemWhatsApp>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -68,6 +72,28 @@ public class PapelariaContext(DbContextOptions<PapelariaContext> options) : DbCo
         // Catálogo (produtos e adicionais) — sem vínculo com os pedidos: o item guarda uma cópia do nome e do preço
         modelBuilder.Entity<Produto>().ToTable("Produtos");
         modelBuilder.Entity<AdicionalCatalogo>().ToTable("Adicionais");
+
+        // Produto 1 ── N ProdutoMaterial N ── 1 Material (ficha de custo do produto).
+        // Excluir o produto apaga a ficha; um material que está em alguma ficha não pode ser excluído.
+        modelBuilder.Entity<ProdutoMaterial>().ToTable("ProdutoMateriais");
+        modelBuilder.Entity<ProdutoMaterial>()
+            .HasOne(pm => pm.Produto)
+            .WithMany(p => p.Materiais)
+            .HasForeignKey(pm => pm.ProdutoId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<ProdutoMaterial>()
+            .HasOne(pm => pm.Material)
+            .WithMany()
+            .HasForeignKey(pm => pm.MaterialId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Precificação: configuração (uma linha) e custos fixos
+        modelBuilder.Entity<ConfiguracaoPrecificacao>().ToTable("ConfiguracoesPrecificacao");
+        modelBuilder.Entity<CustoFixo>().ToTable("CustosFixos");
+
+        // Mensagens prontas do WhatsApp (uma por chave)
+        modelBuilder.Entity<MensagemWhatsApp>().ToTable("MensagensWhatsApp");
+        modelBuilder.Entity<MensagemWhatsApp>().HasIndex(m => m.Chave).IsUnique();
 
         // ItemPedido 1 ── N ItemAdicional (excluir o item apaga os adicionais)
         modelBuilder.Entity<ItemAdicional>().ToTable("ItensAdicionais");

@@ -38,6 +38,9 @@ builder.Services.AddAuthorization();
 
 // ---------- Backup (pasta escolhida: OneDrive, Google Drive, pendrive...) ----------
 builder.Services.AddSingleton<BackupServico>();
+
+// ---------- Mensagens prontas do WhatsApp (textos da tela "Mensagens") ----------
+builder.Services.AddSingleton<MensagensWhatsApp>();
 builder.Services.AddHostedService<BackupAutomatico>(); // um backup automático por dia
 
 var app = builder.Build();

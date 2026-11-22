@@ -9,7 +9,10 @@
     var itens = Model.Itens.Count > 0 ? Model.Itens : new List<ItemPedido> { new() };
     var materiaisEstoque = ViewBag.MateriaisEstoque as List<Material> ?? new List<Material>();
     var produtosCatalogo = ViewBag.ProdutosCatalogo as List<Produto> ?? new List<Produto>();
-    var materiaisPedido = Model.Materiais.Count > 0 ? Model.Materiais : new List<PedidoMaterial> { new() };
+    var materiaisExtras = Model.Materiais.Where(m => m.Extra).ToList();
+    var percentualCartao = ViewBag.PercentualCartao as decimal? ?? 0m;
+    // Pedido que já é urgente mantém a taxa cobrada na época; senão usa a taxa atual da Precificação
+    var taxaUrgencia = Model.Urgente ? Model.TaxaUrgencia : ViewBag.ValorTaxaUrgencia as decimal? ?? 15m;
     var ptBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
 }
 
@@ -31,7 +34,8 @@
 else
 {
   <form asp-action="@acao" asp-route-id="@(editando ? Model.Id.ToString() : null)" method="post" class="form-papel" id="formPedido"
-        data-ja-pago="@Model.ValorPago.ToString(System.Globalization.CultureInfo.InvariantCulture)" novalidate>
+        data-ja-pago="@Model.ValorPago.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+        data-cartao="@percentualCartao.ToString(System.Globalization.CultureInfo.InvariantCulture)" novalidate>
     <div asp-validation-summary="ModelOnly" class="alert alert-papel alert-erro"></div>
 
     <div class="row g-4">
@@ -87,85 +91,93 @@ else
             <span>Total do pedido</span>
             <strong class="total-pedido" id="totalPedido">@Model.ValorTotal.ToString("C")</strong>
           </div>
+          <div class="total-extra">
+            <span id="tempoPrevisto"></span>
+            <span id="totalPix"></span>
+          </div>
 
           <datalist id="produtosCatalogo">
             @foreach (var p in produtosCatalogo)
             {
-              <option value="@p.Nome" data-preco="@p.PrecoPadrao.ToString(System.Globalization.CultureInfo.InvariantCulture)">@(string.IsNullOrWhiteSpace(p.Categoria) ? "" : p.Categoria + " · ")@p.PrecoPadrao.ToString("C")</option>
+              <option value="@p.Nome" data-id="@p.Id" data-preco="@p.PrecoPadrao.ToString(System.Globalization.CultureInfo.InvariantCulture)">@(string.IsNullOrWhiteSpace(p.Categoria) ? "" : p.Categoria + " · ")@p.PrecoPadrao.ToString("C")</option>
             }
           </datalist>
           <p class="text-muted-ink small mt-2 mb-0">
-            <i class="bi bi-info-circle"></i> Ao escolher um produto do catálogo, o preço padrão é preenchido (dá para mudar).
+            <i class="bi bi-info-circle"></i> Ao escolher um produto do catálogo, o preço aplicado é preenchido (dá para mudar) e os materiais da ficha entram sozinhos no passo 3.
             Os adicionais são somados ao preço de cada unidade. Itens em branco são ignorados.
           </p>
         </section>
 
         <!-- 3. Materiais utilizados -->
         <section class="paper-card mb-4">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h2 class="block-title mb-0"><span class="passo">3</span> Materiais utilizados</h2>
-            <button type="button" class="btn btn-outline-ink btn-sm" id="btnAddMaterial"><i class="bi bi-plus-lg me-1"></i> Adicionar material</button>
-          </div>
+          <h2 class="block-title mb-2"><span class="passo">3</span> Materiais utilizados</h2>
           <p class="text-muted-ink small mb-3">
-            <i class="bi bi-box-seam"></i> A baixa no estoque é feita <strong>só quando o pedido entra em "Em produção"</strong>.
+            <i class="bi bi-box-seam"></i> Calculados pela ficha de cada produto (quantidade da ficha × quantidade do item).
+            A baixa no estoque é feita <strong>só quando o pedido entra em "Em produção"</strong>.
             @if (Model.EstoqueBaixado)
             {
               <span class="selo-estoque baixado ms-1"><i class="bi bi-check2-circle"></i> já baixado — ao salvar, o estoque é ajustado</span>
             }
           </p>
 
-          @if (materiaisEstoque.Count == 0)
+          <div class="table-responsive">
+            <table class="table table-materiais align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Material</th>
+                  <th style="width: 22%" class="text-end">Quantidade</th>
+                  <th style="width: 26%">No estoque agora</th>
+                </tr>
+              </thead>
+              <tbody id="materiaisAuto"></tbody>
+            </table>
+          </div>
+          <p class="empty-line mt-2 d-none" id="semMateriaisAuto">Nenhum material ainda. Escolha produtos do catálogo que tenham ficha de custo.</p>
+
+          @if (materiaisEstoque.Count > 0)
           {
-            <p class="empty-line">Nenhum material cadastrado no estoque. <a asp-controller="Estoque" asp-action="Novo">Cadastrar material</a></p>
-          }
-          else
-          {
-            <div class="table-responsive">
-              <table class="table table-materiais align-middle mb-0">
-                <thead>
-                  <tr>
-                    <th>Material</th>
-                    <th style="width: 22%">Quantidade</th>
-                    <th style="width: 22%">No estoque agora</th>
-                    <th style="width: 44px"></th>
-                  </tr>
-                </thead>
-                <tbody id="materiais">
-                  @foreach (var pm in materiaisPedido)
-                  {
-                    <tr class="mat-linha">
-                      <td>
-                        <select class="form-select" data-campo-mat="MaterialId">
-                          <option value="0">Escolha o material...</option>
-                          @foreach (var m in materiaisEstoque)
-                          {
-                            var info = $"{m.QuantidadeAtual.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
-                            if (m.Id == pm.MaterialId)
+            <div class="extras-box mt-3">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="form-label mb-0">Materiais extras <small class="text-muted-ink fw-normal">(fora da ficha, opcional)</small></span>
+                <button type="button" class="btn btn-outline-ink btn-sm" id="btnAddMaterial"><i class="bi bi-plus-lg me-1"></i> Material extra</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-materiais align-middle mb-0">
+                  <tbody id="materiais">
+                    @foreach (var pm in materiaisExtras)
+                    {
+                      <tr class="mat-linha">
+                        <td>
+                          <select class="form-select" data-campo-mat="MaterialId">
+                            <option value="0">Escolha o material...</option>
+                            @foreach (var m in materiaisEstoque)
                             {
-                              <option value="@m.Id" data-sigla="@m.Sigla" data-estoque="@info" selected>@m.Nome</option>
+                              if (m.Id == pm.MaterialId)
+                              {
+                                <option value="@m.Id" selected>@m.Nome</option>
+                              }
+                              else
+                              {
+                                <option value="@m.Id">@m.Nome</option>
+                              }
                             }
-                            else
-                            {
-                              <option value="@m.Id" data-sigla="@m.Sigla" data-estoque="@info">@m.Nome</option>
-                            }
-                          }
-                        </select>
-                      </td>
-                      <td>
-                        <div class="input-group">
-                          <input type="text" inputmode="decimal" class="form-control text-end" data-campo-mat="Quantidade" data-decimal
-                                 value="@(pm.Quantidade > 0 ? pm.Quantidade.ToString("0.###", ptBR) : "")" placeholder="0">
-                          <span class="input-group-text" data-mat-sigla>un</span>
-                        </div>
-                      </td>
-                      <td><span class="mat-disponivel" data-mat-disponivel>—</span></td>
-                      <td><button type="button" class="btn btn-icon-round btn-sm" data-remover-mat title="Remover material"><i class="bi bi-trash"></i></button></td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
+                          </select>
+                        </td>
+                        <td style="width: 22%">
+                          <div class="input-group">
+                            <input type="text" inputmode="decimal" class="form-control text-end" data-campo-mat="Quantidade" data-decimal
+                                   value="@(pm.Quantidade > 0 ? pm.Quantidade.ToString("0.###", ptBR) : "")" placeholder="0">
+                            <span class="input-group-text" data-mat-sigla>un</span>
+                          </div>
+                        </td>
+                        <td style="width: 26%"><span class="mat-disponivel" data-mat-disponivel>—</span></td>
+                        <td style="width: 44px"><button type="button" class="btn btn-icon-round btn-sm" data-remover-mat title="Remover material"><i class="bi bi-trash"></i></button></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
             </div>
-            <p class="text-muted-ink small mt-2 mb-0"><i class="bi bi-info-circle"></i> Linhas sem material são ignoradas. Peso e metragem aceitam decimais (ex.: 0,5 m).</p>
           }
         </section>
 
@@ -212,6 +224,14 @@ else
             <label asp-for="CondicaoPagamento" class="form-label"></label>
             <select asp-for="CondicaoPagamento" asp-items="Html.GetEnumSelectList<CondicaoPagamento>()" class="form-select" id="campoCondicao"></select>
             <span asp-validation-for="CondicaoPagamento" class="text-danger small d-block"></span>
+
+            <div class="form-check form-switch mt-3 urgencia-box">
+              <input class="form-check-input" type="checkbox" role="switch" id="campoUrgencia" name="TaxaUrgencia"
+                     value="@taxaUrgencia.ToString("0.00", ptBR)" data-taxa="@taxaUrgencia.ToString(System.Globalization.CultureInfo.InvariantCulture)" checked="@Model.Urgente">
+              <label class="form-check-label" for="campoUrgencia"><i class="bi bi-lightning-charge-fill"></i> Urgência na entrega <strong>+@taxaUrgencia.ToString("C")</strong></label>
+            </div>
+            <span asp-validation-for="TaxaUrgencia" class="text-danger small d-block"></span>
+
             <div class="regra-box mt-2" id="regraPagamento"></div>
 
             @if (!editando)
@@ -273,7 +293,7 @@ else
     <partial name="_ItemCard" model="new ItemPedido()" />
   </template>
 
-  <!-- Modelo de linha usado pelo botão "Adicionar material" -->
+  <!-- Modelo de linha usado pelo botão "Material extra" -->
   <template id="modeloMaterial">
     <tr class="mat-linha">
       <td>
@@ -281,18 +301,18 @@ else
           <option value="0">Escolha o material...</option>
           @foreach (var m in materiaisEstoque)
           {
-            <option value="@m.Id" data-sigla="@m.Sigla" data-estoque="@m.QuantidadeAtual.ToString(System.Globalization.CultureInfo.InvariantCulture)">@m.Nome</option>
+            <option value="@m.Id">@m.Nome</option>
           }
         </select>
       </td>
-      <td>
+      <td style="width: 22%">
         <div class="input-group">
           <input type="text" inputmode="decimal" class="form-control text-end" data-campo-mat="Quantidade" data-decimal placeholder="0">
           <span class="input-group-text" data-mat-sigla>un</span>
         </div>
       </td>
-      <td><span class="mat-disponivel" data-mat-disponivel>—</span></td>
-      <td><button type="button" class="btn btn-icon-round btn-sm" data-remover-mat title="Remover material"><i class="bi bi-trash"></i></button></td>
+      <td style="width: 26%"><span class="mat-disponivel" data-mat-disponivel>—</span></td>
+      <td style="width: 44px"><button type="button" class="btn btn-icon-round btn-sm" data-remover-mat title="Remover material"><i class="bi bi-trash"></i></button></td>
     </tr>
   </template>
 
@@ -301,6 +321,8 @@ else
 @section Scripts {
   <script>
     window.clientesInfo = @Json.Serialize((object)ViewBag.ClientesInfo);
+    window.fichasCatalogo = @Json.Serialize((object)ViewBag.FichasCatalogo);
+    window.materiaisInfo = @Json.Serialize((object)ViewBag.MateriaisInfo);
   </script>
   <script src="/js/pedido-form.js" asp-append-version="true"></script>
 }

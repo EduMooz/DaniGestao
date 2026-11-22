@@ -649,3 +649,50 @@ body { background-image: radial-gradient(rgba(120, 72, 144, .09) 1px, transparen
 .dica-backup { display: flex; gap: .9rem; align-items: flex-start; background: var(--lilas-claro); border-radius: 16px; padding: 1rem 1.1rem; }
 .dica-backup > i { font-size: 1.6rem; color: var(--lilas-escuro); line-height: 1; }
 .dica-backup p { font-size: .9rem; margin-top: .25rem; }
+
+/* ---------- Precificação ---------- */
+.stat-card strong small { font-size: .55em; font-weight: 500; margin-left: 2px; }
+.formulas { padding-left: 1.2rem; margin: 0 0 .75rem; font-size: .92rem; }
+.formulas li { padding: .25rem 0; }
+.tabela-custos td { padding: .45rem .6rem; }
+.tabela-custos .form-control-sm { border-radius: 10px; }
+.tabela-custos tfoot td { background: var(--lilas-claro); color: var(--lilas-escuro); border: 0; }
+.linha-novo-custo td { background: rgba(156, 109, 165, .06); }
+.nota-salario { background: #FBEFCB; color: #6B4F0E; border-radius: 12px; padding: .6rem .8rem; }
+.painel-preco .resumo-list li.destaque { font-size: 1.05rem; border-bottom: 2px solid var(--lilas); }
+.painel-preco .resumo-list li.destaque strong { color: var(--lilas-escuro); }
+
+/* Pedido: tempo previsto e preço no Pix, materiais extras */
+.total-extra { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .9rem; color: var(--ink-soft); margin-top: .35rem; }
+.total-extra:empty { display: none; }
+.extras-box { border-top: 1px dashed rgba(120, 72, 144, .25); padding-top: .9rem; }
+
+/* Relatório: horas de produção */
+.barra-ocupacao { height: 10px; border-radius: 999px; background: var(--lilas-claro); overflow: hidden; }
+.barra-ocupacao span { display: block; height: 100%; background: var(--lilas); border-radius: 999px; }
+
+/* ---------- Urgência na entrega ---------- */
+.urgencia-box .form-check-label { font-weight: 600; }
+.urgencia-box .bi { color: #C77700; }
+.selo-urgente { display: inline-flex; align-items: center; gap: .3rem; margin-left: .5rem; padding: .15rem .65rem; border-radius: 999px; background: #FBEFCB; color: #8A5A00; font-size: .9rem; font-family: "DM Sans", sans-serif; font-weight: 700; vertical-align: middle; }
+.mini-badge-urgente { background: #FBEFCB; color: #8A5A00; }
+
+/* ---------- Mensagens do WhatsApp ---------- */
+.mensagem-card textarea { border-radius: 12px; }
+.previa-whats { background: #E7F6E1; border-radius: 12px 12px 12px 4px; padding: .6rem .85rem; }
+.previa-rotulo { display: block; font-size: .75rem; font-weight: 700; color: #3C6B33; margin-bottom: .15rem; }
+.previa-texto { white-space: pre-line; font-size: .92rem; color: #24361F; }
+.lista-variaveis { list-style: none; padding: 0; margin: 0 0 .75rem; }
+.lista-variaveis li { padding: .3rem 0; border-bottom: 1px dashed rgba(120, 72, 144, .15); }
+.lista-variaveis small { display: block; color: var(--ink-soft); }
+.chip-variavel { border: 1px solid var(--borda-lilas); background: var(--lilas-claro); color: var(--lilas-escuro); border-radius: 999px; padding: .1rem .6rem; font-family: monospace; font-size: .85rem; }
+.chip-variavel:hover { background: var(--lilas); color: #fff; }
+.sticky-salvar { position: sticky; bottom: 0; background: var(--paper, #fff); padding: .75rem 0; z-index: 5; }
+
+/* Aniversariantes no Painel */
+.aniversarios-card .lista-simples li { display: flex; align-items: center; gap: .5rem; }
+.aniversarios-card .lista-simples li > a:first-child { flex: 1; }
+/* O botão redondo não herda o espaçamento dos links da lista (senão o ícone sai do centro) */
+.lista-simples a.btn-icon-round { display: inline-grid; place-items: center; place-content: center; flex: 0 0 auto; gap: 0; padding: 0; }
+.aniversario-hoje { background: #FBE3EE; border-radius: 12px; }
+.btn-whats-hoje { background: #25D366; border-color: #25D366; color: #fff; }

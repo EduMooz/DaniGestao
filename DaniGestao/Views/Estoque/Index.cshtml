@@ -102,6 +102,7 @@ else
           @foreach (var m in Model)
           {
             var nivel = m.QuantidadeMinima <= 0 ? 100 : (int)Math.Min(100, m.QuantidadeAtual * 50 / m.QuantidadeMinima);
+            var precoCompra = (decimal)m.QuantidadeAtual * m.ValorUnitario;
             <tr class="@(m.Esgotado ? "linha-esgotado" : m.EmFalta ? "linha-falta" : "")">
               <td>
                 <span class="fw-bold">@m.Nome</span>
@@ -120,22 +121,36 @@ else
                 <small class="d-block text-muted-ink">por @m.TipoMedida.Nome().ToLower() (@m.Sigla)</small>
               </td>
               <td class="text-center text-nowrap">
-                <strong class="@(m.Esgotado ? "qtd-zero" : "")">@m.QuantidadeTexto</strong>
-                <div class="nivel" title="Mínimo: @m.MinimaTexto"><span style="width: @nivel%"></span></div>
-                <small class="text-muted-ink">mín. @m.MinimaTexto</small>
+                @if (m.ControlaEstoque)
+                {
+                  <strong class="@(m.Esgotado ? "qtd-zero" : "")">@m.QuantidadeTexto</strong>
+                  <div class="nivel" title="Mínimo: @m.MinimaTexto"><span style="width: @nivel%"></span></div>
+                  <small class="text-muted-ink">mín. @m.MinimaTexto</small>
+                }
+                else
+                {
+                  <span class="mini-badge" title="Item só de custo: entra na precificação, sem estoque">sem controle</span>
+                  <small class="d-block text-muted-ink">compra: @m.QuantidadeTexto</small>
+                }
               </td>
               <td class="text-end text-nowrap">
                 @m.CustoUnitarioTexto <small class="text-muted-ink">/@m.Sigla</small>
                 @if (m.FretePorUnidade > 0) { <small class="d-block text-muted-ink" title="Valor @m.ValorUnitarioTexto + frete">com frete</small> }
               </td>
-              <td class="text-end text-nowrap fw-bold">@m.ValorTotal.ToString("C")</td>
+              <td class="text-end text-nowrap fw-bold">
+                @if (m.ControlaEstoque) { @m.ValorTotal.ToString("C") }
+                else { <span class="text-muted-ink fw-normal" title="Valor pago na compra">@precoCompra.ToString("C")</span> }
+              </td>
               <td class="text-center">
+                @if (m.ControlaEstoque)
+                {
                 <form asp-action="Ajustar" asp-route-id="@m.Id" method="post" class="ajuste-form">
                   <input type="hidden" name="returnUrl" value="@voltar">
                   <button type="submit" name="quantidade" value="-1" class="btn btn-icon-round btn-sm" title="Saída" aria-label="Saída"><i class="bi bi-dash"></i></button>
                   <input type="text" inputmode="decimal" class="form-control form-control-sm ajuste-qtd" value="1" aria-label="Quantidade a ajustar (@m.Sigla)" title="Quantidade em @m.Sigla" data-ajuste>
                   <button type="submit" name="quantidade" value="1" class="btn btn-icon-round btn-sm" title="Entrada" aria-label="Entrada"><i class="bi bi-plus"></i></button>
                 </form>
+                }
               </td>
               <td class="text-end text-nowrap">
                 <a class="btn btn-icon-round btn-sm" asp-action="Historico" asp-route-materialId="@m.Id" title="Histórico de entradas e saídas"><i class="bi bi-clock-history"></i></a>

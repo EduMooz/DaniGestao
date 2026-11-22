@@ -16,6 +16,12 @@ public class ItemPedido
     [StringLength(120, ErrorMessage = "Máximo de 120 caracteres.")]
     public string Produto { get; set; } = "";
 
+    /// <summary>Produto do catálogo escolhido (vazio quando foi digitado um produto fora do catálogo).</summary>
+    public int? ProdutoId { get; set; }
+
+    /// <summary>Tempo de produção de UMA peça (cópia da ficha do produto quando o pedido foi salvo).</summary>
+    public int TempoPrevistoMinutos { get; set; }
+
     [Display(Name = "Qtd.")]
     [Range(1, 10000, ErrorMessage = "A quantidade deve ser de 1 a 10.000.")]
     public int Quantidade { get; set; } = 1;
@@ -43,4 +49,6 @@ public class ItemPedido
     [NotMapped] public decimal PrecoSemAdicionais => PrecoUnitario - ValorAdicionais;
 
     [NotMapped] public decimal Subtotal => Quantidade * PrecoUnitario;
+
+    [NotMapped] public int TempoPrevistoTotal => Quantidade * TempoPrevistoMinutos;
 }

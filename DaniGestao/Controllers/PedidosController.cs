@@ -12,7 +12,7 @@ namespace DaniGestao.Controllers;
 public class PedidosController(PapelariaContext db, IConfiguration config, IWebHostEnvironment env) : BaseController
 {
     private const string CamposEditaveis =
-        "ClienteId,DataPedido,DataEntrega,FormaEntrega,EnderecoEntrega,ValorFrete,CondicaoPagamento,Status,Observacoes,Itens,Materiais";
+        "ClienteId,DataPedido,DataEntrega,FormaEntrega,EnderecoEntrega,ValorFrete,TaxaUrgencia,CondicaoPagamento,Status,Observacoes,Itens,Materiais";
 
     private static readonly CultureInfo PtBR = CultureInfo.GetCultureInfo("pt-BR");
     private static string Real(decimal valor) => valor.ToString("C", PtBR);
@@ -190,6 +190,7 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
         pedido.FormaEntrega = dados.FormaEntrega;
         pedido.EnderecoEntrega = dados.EnderecoEntrega;
         pedido.ValorFrete = dados.ValorFrete;
+        pedido.TaxaUrgencia = dados.TaxaUrgencia;
         pedido.CondicaoPagamento = dados.CondicaoPagamento;
         pedido.Status = dados.Status;
         pedido.Observacoes = dados.Observacoes;
@@ -305,6 +306,38 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
         }
 
         return VoltarPara(returnUrl, nameof(Detalhes), new { id });
+    }
+
+    /// <summary>Anota quanto tempo a produção levou de verdade (para comparar com o previsto pela ficha).</summary>
+    [HttpPost]
+    public async Task<IActionResult> RegistrarTempo(int id, int? horas, int? minutos)
+    {
+        var pedido = await db.Pedidos.Include(p => p.Itens).FirstOrDefaultAsync(p => p.Id == id);
+        if (pedido is null) return NotFound();
+
+        if (horas is null && minutos is null)
+        {
+            pedido.TempoRealMinutos = null;
+            await db.SaveChangesAsync();
+            Sucesso("Tempo real apagado.");
+        }
+        else if (horas < 0 || minutos < 0)
+            Erro("Informe um tempo válido.");
+        else
+        {
+            pedido.TempoRealMinutos = (horas ?? 0) * 60 + (minutos ?? 0);
+            await db.SaveChangesAsync();
+
+            var previsto = pedido.TempoPrevistoMinutos;
+            var real = pedido.TempoRealMinutos.Value;
+            var comparacao = previsto <= 0 ? "" :
+                real > previsto ? $" Levou {(real - previsto).ComoTempo()} a mais que o previsto ({previsto.ComoTempo()})." :
+                real < previsto ? $" Levou {(previsto - real).ComoTempo()} a menos que o previsto ({previsto.ComoTempo()})." :
+                " Exatamente o previsto!";
+            Sucesso($"Tempo real anotado: {real.ComoTempo()}.{comparacao}");
+        }
+
+        return RedirectToAction(nameof(Detalhes), new { id });
     }
 
     [HttpPost]
@@ -575,7 +608,24 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
                 ModelState.AddModelError(string.Empty, $"Item {numero}: {erro.ErrorMessage}");
         }
 
-        // 3) Materiais: ignora linhas sem material, junta material repetido e confere se existe
+        // 3) Produtos do catálogo: confere o vínculo e copia o tempo de produção da ficha
+        var idsProdutos = pedido.Itens.Where(i => i.ProdutoId > 0).Select(i => i.ProdutoId!.Value).Distinct().ToList();
+        var produtos = await db.Produtos.Include(p => p.Materiais)
+            .Where(p => idsProdutos.Contains(p.Id))
+            .AsSplitQuery()
+            .ToDictionaryAsync(p => p.Id);
+        foreach (var item in pedido.Itens)
+        {
+            if (item.ProdutoId is int idProduto && produtos.TryGetValue(idProduto, out var produto))
+                item.TempoPrevistoMinutos = produto.TempoProducaoMinutos;
+            else
+            {
+                item.ProdutoId = null;
+                item.TempoPrevistoMinutos = 0;
+            }
+        }
+
+        // 4) Materiais extras (escolhidos à mão): ignora linhas sem material, junta material repetido e confere se existe
         foreach (var chave in ModelState.Keys.Where(k => k.StartsWith("Materiais[")).ToList())
         {
             var fim = chave.IndexOf(']');
@@ -590,17 +640,27 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
             foreach (var erro in entrada!.Errors)
                 ModelState.AddModelError(string.Empty, $"Material {numero}: {erro.ErrorMessage}");
         }
-        pedido.Materiais = pedido.Materiais
+        var extras = pedido.Materiais
             .Where(m => m.MaterialId > 0)
             .GroupBy(m => m.MaterialId)
-            .Select(g => new PedidoMaterial { MaterialId = g.Key, Quantidade = Math.Round(g.Sum(m => m.Quantidade), 3) })
+            .Select(g => new PedidoMaterial { MaterialId = g.Key, Quantidade = Math.Round(g.Sum(m => m.Quantidade), 3), Extra = true })
             .ToList();
-        var idsMateriais = pedido.Materiais.Select(m => m.MaterialId).ToList();
+        var idsMateriais = extras.Select(m => m.MaterialId).ToList();
         var existentes = await db.Materiais.Where(m => idsMateriais.Contains(m.Id)).Select(m => m.Id).ToListAsync();
         if (existentes.Count != idsMateriais.Count)
             ModelState.AddModelError(string.Empty, "Algum material escolhido não existe mais no estoque.");
 
-        // 4) Cliente
+        // 5) Materiais da ficha: quantidade da ficha × quantidade do item (recalculado a cada vez que o pedido é salvo)
+        var daFicha = pedido.Itens
+            .Where(i => i.ProdutoId is not null)
+            .SelectMany(i => produtos[i.ProdutoId!.Value].Materiais.Select(pm => (pm.MaterialId, Quantidade: pm.Quantidade * i.Quantidade)))
+            .GroupBy(x => x.MaterialId)
+            .Select(g => new PedidoMaterial { MaterialId = g.Key, Quantidade = Math.Round(g.Sum(x => x.Quantidade), 3), Extra = false })
+            .Where(m => m.Quantidade > 0)
+            .ToList();
+        pedido.Materiais = daFicha.Concat(extras).ToList();
+
+        // 6) Cliente
         Cliente? cliente = null;
         if (pedido.ClienteId > 0)
         {
@@ -609,11 +669,11 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
                 ModelState.AddModelError(nameof(Pedido.ClienteId), "Cliente não encontrado.");
         }
 
-        // 4) Datas
+        // 7) Datas
         if (pedido.DataEntrega.Date < pedido.DataPedido.Date)
             ModelState.AddModelError(nameof(Pedido.DataEntrega), "O prazo de entrega não pode ser antes da data do pedido.");
 
-        // 5) Entrega ou retirada
+        // 8) Entrega ou retirada
         if (pedido.FormaEntrega == FormaEntrega.Retirada)
         {
             pedido.EnderecoEntrega = null;
@@ -627,7 +687,7 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
                 ModelState.AddModelError(nameof(Pedido.EnderecoEntrega), "Informe o endereço de entrega (o cliente não tem endereço no cadastro).");
         }
 
-        // 6) Pagar depois só para cliente recorrente
+        // 9) Pagar depois só para cliente recorrente
         if (pedido.CondicaoPagamento == CondicaoPagamento.Depois && cliente is { Recorrente: false })
             ModelState.AddModelError(nameof(Pedido.CondicaoPagamento),
                 "\"Pagar depois\" é só para clientes recorrentes. Marque o cliente como recorrente no cadastro ou escolha outra condição.");
@@ -665,18 +725,19 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
     /// <summary>Lista o que falta no estoque para a lista de materiais (considerando o que será devolvido antes).</summary>
     private async Task<List<string>> VerificarFaltas(IEnumerable<PedidoMaterial> necessarios, IEnumerable<PedidoMaterial>? devolvidos = null)
     {
-        var lista = necessarios.ToList();
-        var ids = lista.Select(m => m.MaterialId).Distinct().ToList();
+        // Soma o mesmo material (da ficha + extra) antes de comparar com o estoque
+        var lista = necessarios.GroupBy(m => m.MaterialId).Select(g => (MaterialId: g.Key, Quantidade: g.Sum(m => m.Quantidade))).ToList();
+        var ids = lista.Select(m => m.MaterialId).ToList();
         var materiais = await db.Materiais.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id);
         var devolucao = (devolvidos ?? Enumerable.Empty<PedidoMaterial>()).GroupBy(d => d.MaterialId).ToDictionary(g => g.Key, g => g.Sum(d => d.Quantidade));
 
         var faltas = new List<string>();
-        foreach (var pm in lista)
+        foreach (var (materialId, quantidade) in lista)
         {
-            if (!materiais.TryGetValue(pm.MaterialId, out var m)) continue;
-            var disponivel = m.QuantidadeAtual + devolucao.GetValueOrDefault(pm.MaterialId);
-            if (pm.Quantidade > disponivel + 0.0001)
-                faltas.Add($"{m.Nome}: precisa {m.TipoMedida.Formatar(pm.Quantidade)}, tem {m.TipoMedida.Formatar(disponivel)}");
+            if (!materiais.TryGetValue(materialId, out var m) || !m.ControlaEstoque) continue; // item só de custo: não tem estoque
+            var disponivel = m.QuantidadeAtual + devolucao.GetValueOrDefault(materialId);
+            if (quantidade > disponivel + 0.0001)
+                faltas.Add($"{m.Nome}: precisa {m.TipoMedida.Formatar(quantidade)}, tem {m.TipoMedida.Formatar(disponivel)}");
         }
         return faltas;
     }
@@ -690,7 +751,7 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
 
         foreach (var pm in itens)
         {
-            if (!materiais.TryGetValue(pm.MaterialId, out var m)) continue;
+            if (!materiais.TryGetValue(pm.MaterialId, out var m) || !m.ControlaEstoque) continue; // item só de custo
             var antes = m.QuantidadeAtual;
             m.QuantidadeAtual = Math.Max(0, Math.Round(m.QuantidadeAtual + sinal * pm.Quantidade, 3));
             m.AtualizadoEm = DateTime.Now;
@@ -706,7 +767,7 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
         var ids = lista.Select(m => m.MaterialId).Distinct().ToList();
         if (ids.Count == 0) return;
         var baixos = await db.Materiais
-            .Where(m => ids.Contains(m.Id) && m.QuantidadeAtual <= m.QuantidadeMinima)
+            .Where(m => ids.Contains(m.Id) && m.ControlaEstoque && m.QuantidadeAtual <= m.QuantidadeMinima)
             .OrderBy(m => m.Nome)
             .ToListAsync();
         if (baixos.Count > 0)
@@ -725,10 +786,21 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
             c => new { endereco = c.EnderecoCompleto, recorrente = c.Recorrente });
 
         // Materiais do estoque para a lista "Materiais utilizados"
-        ViewBag.MateriaisEstoque = await db.Materiais.OrderBy(m => m.Nome).ToListAsync();
+        var materiais = await db.Materiais.OrderBy(m => m.Nome).ToListAsync();
+        ViewBag.MateriaisEstoque = materiais;
+        ViewBag.MateriaisInfo = materiais.ToDictionary(
+            m => m.Id.ToString(),
+            m => new { nome = m.Nome, sigla = m.Sigla, estoque = m.QuantidadeAtual, controla = m.ControlaEstoque });
 
-        // Catálogo: produtos com preço padrão e adicionais (só os ativos)
-        ViewBag.ProdutosCatalogo = await db.Produtos.Where(p => p.Ativo).OrderBy(p => p.Nome).ToListAsync();
+        // Catálogo: produtos (só os ativos aparecem na lista) e a ficha de todos (tempo + materiais por peça)
+        var produtos = await db.Produtos.Include(p => p.Materiais).OrderBy(p => p.Nome).AsSplitQuery().ToListAsync();
+        ViewBag.ProdutosCatalogo = produtos.Where(p => p.Ativo).ToList();
+        ViewBag.FichasCatalogo = produtos.ToDictionary(
+            p => p.Id.ToString(),
+            p => new { tempo = p.TempoProducaoMinutos, materiais = p.Materiais.Select(pm => new { id = pm.MaterialId, qtd = pm.Quantidade }) });
         ViewBag.AdicionaisCatalogo = await db.Adicionais.Where(a => a.Ativo).OrderBy(a => a.Nome).ToListAsync();
+        var precificacao = await PrecificacaoDados.ConfiguracaoAsync(db);
+        ViewBag.PercentualCartao = precificacao.PercentualCartao;
+        ViewBag.ValorTaxaUrgencia = precificacao.ValorTaxaUrgencia;
     }
 }

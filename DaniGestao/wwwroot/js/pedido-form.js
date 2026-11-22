@@ -16,10 +16,16 @@
   const campoPagamento = document.getElementById("pagamentoValor");
   const campoStatus = document.getElementById("campoStatus");
   const campoFrete = document.getElementById("campoFrete");
+  const campoUrgencia = document.getElementById("campoUrgencia");
   const detalheTotal = document.getElementById("detalheTotal");
   const avisoStatus = document.getElementById("avisoStatus");
   const jaPago = parseFloat(form.dataset.jaPago || "0") || 0; // pagamentos já registrados (edição)
+  const percentualCartao = parseFloat(form.dataset.cartao || "0") || 0; // diferença cartão × Pix
   const clientes = window.clientesInfo || {};
+  const fichas = window.fichasCatalogo || {};     // { idProduto: { tempo, materiais: [{ id, qtd }] } }
+  const infoMateriais = window.materiaisInfo || {}; // { idMaterial: { nome, sigla, estoque, controla } }
+  const tempoPrevistoEl = document.getElementById("tempoPrevisto");
+  const totalPixEl = document.getElementById("totalPix");
 
   const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -35,11 +41,17 @@
   const linhas = () => [...corpo.querySelectorAll(".item-card")];
   const dinheiroTexto = (v) => v.toFixed(2).replace(".", ",");
 
-  // Preço padrão dos produtos do catálogo (datalist #produtosCatalogo)
-  const precosCatalogo = {};
+  // Produtos do catálogo (datalist #produtosCatalogo): nome → { id, preço aplicado }
+  const catalogo = {};
   document.querySelectorAll("#produtosCatalogo option").forEach((op) => {
-    precosCatalogo[op.value.trim().toLowerCase()] = parseFloat(op.dataset.preco || "0");
+    catalogo[op.value.trim().toLowerCase()] = { id: op.dataset.id, preco: parseFloat(op.dataset.preco || "0") };
   });
+
+  const tempoTexto = (min) => {
+    const h = Math.floor(min / 60), m = min % 60;
+    return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
+  };
+  const qtdTexto = (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
   // Lista os adicionais marcados/escritos de um item: [{ descricao, valor }]
   const adicionaisDoItem = (card) => {
@@ -94,18 +106,97 @@
     // Frete só conta quando é entrega
     const ehEntrega = form.querySelector("[data-entrega]:checked")?.value === "Entrega";
     const frete = ehEntrega && campoFrete ? numero(campoFrete.value) : 0;
-    if (detalheTotal) detalheTotal.textContent = frete > 0 ? `itens ${brl(total)} + frete ${brl(frete)}` : "";
-    total += frete;
+    // Taxa de urgência (caixa marcada no passo 5)
+    const urgencia = campoUrgencia?.checked ? parseFloat(campoUrgencia.dataset.taxa || "0") || 0 : 0;
+    const partes = [];
+    if (frete > 0) partes.push(`frete ${brl(frete)}`);
+    if (urgencia > 0) partes.push(`urgência ${brl(urgencia)}`);
+    if (detalheTotal) detalheTotal.textContent = partes.length ? `itens ${brl(total)} + ${partes.join(" + ")}` : "";
+
+    // No Pix: os itens sem a diferença do cartão (ex.: −15%); frete e urgência não mudam
+    if (totalPixEl) totalPixEl.textContent = percentualCartao > 0 && total > 0
+      ? `No Pix: ${brl(total * (1 - percentualCartao / 100) + frete + urgencia)}`
+      : "";
+
+    total += frete + urgencia;
     totalEl.textContent = brl(total);
     atualizarRegra();
+    atualizarFicha();
   };
 
-  // Produto do catálogo escolhido → preenche o preço padrão (se o preço estava vazio ou era o do produto anterior)
+  // ---------- Ficha dos produtos: tempo previsto e materiais automáticos ----------
+  const corpoAuto = document.getElementById("materiaisAuto");
+  const semAuto = document.getElementById("semMateriaisAuto");
+  let necessarioPorMaterial = {}; // ficha + extras, para conferir o estoque
+
+  const materiaisDaFicha = () => {
+    const mapa = {};
+    let minutos = 0;
+    linhas().forEach((card) => {
+      const ficha = fichas[card.querySelector('[data-campo="ProdutoId"]').value];
+      const qtd = parseInt(card.querySelector('[data-campo="Quantidade"]').value, 10) || 0;
+      if (!ficha || qtd <= 0) return;
+      minutos += (ficha.tempo || 0) * qtd;
+      ficha.materiais.forEach((m) => (mapa[m.id] = (mapa[m.id] || 0) + m.qtd * qtd));
+    });
+    return { mapa, minutos };
+  };
+
+  const textoEstoque = (idMaterial, precisa) => {
+    const info = infoMateriais[idMaterial];
+    if (!info) return { texto: "—", falta: false };
+    if (!info.controla) return { texto: "sem controle de estoque", falta: false };
+    const texto = `${qtdTexto(info.estoque)} ${info.sigla}`;
+    const falta = precisa > info.estoque + 0.0001;
+    return { texto: falta ? `${texto} — insuficiente` : texto, falta };
+  };
+
+  function atualizarFicha() {
+    const { mapa, minutos } = materiaisDaFicha();
+    if (tempoPrevistoEl) tempoPrevistoEl.innerHTML = minutos > 0
+      ? `<i class="bi bi-hourglass-split"></i> Tempo previsto: <strong>${tempoTexto(minutos)}</strong>`
+      : "";
+
+    // Total necessário por material (ficha + extras)
+    necessarioPorMaterial = { ...mapa };
+    linhasMat().forEach((tr) => {
+      const id = tr.querySelector('[data-campo-mat="MaterialId"]').value;
+      if (id === "0") return;
+      necessarioPorMaterial[id] = (necessarioPorMaterial[id] || 0) + numero(tr.querySelector('[data-campo-mat="Quantidade"]').value);
+    });
+
+    if (corpoAuto) {
+      const ids = Object.keys(mapa).sort((a, b) => (infoMateriais[a]?.nome || "").localeCompare(infoMateriais[b]?.nome || "", "pt-BR"));
+      corpoAuto.innerHTML = "";
+      ids.forEach((id) => {
+        const info = infoMateriais[id] || { nome: "(material excluído)", sigla: "" };
+        const estoque = textoEstoque(id, necessarioPorMaterial[id]);
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td></td><td class="text-end text-nowrap"></td><td><span class="mat-disponivel"></span></td>`;
+        tr.children[0].textContent = info.nome;
+        tr.children[1].textContent = `${qtdTexto(Math.round(mapa[id] * 1000) / 1000)} ${info.sigla}`;
+        const disp = tr.querySelector(".mat-disponivel");
+        disp.textContent = estoque.texto;
+        disp.classList.toggle("falta", estoque.falta);
+        corpoAuto.appendChild(tr);
+      });
+      semAuto?.classList.toggle("d-none", ids.length > 0);
+    }
+    linhasMat().forEach(atualizarLinhaMaterial);
+  }
+
+  // Produto do catálogo escolhido → guarda o vínculo (ficha) e preenche o preço aplicado
+  // (o preço só é trocado se estava vazio ou era o preço automático do produto anterior)
   const aplicarProdutoCatalogo = (campoProduto) => {
     const card = campoProduto.closest(".item-card");
     const campoPreco = card.querySelector('[data-campo="PrecoBase"]');
-    const preco = precosCatalogo[campoProduto.value.trim().toLowerCase()];
-    if (preco === undefined) return;
+    const campoId = card.querySelector('[data-campo="ProdutoId"]');
+    const produto = catalogo[campoProduto.value.trim().toLowerCase()];
+    const idAntes = campoId.value;
+    campoId.value = produto ? produto.id : "";
+    if (campoId.value !== idAntes) atualizarFicha();
+    if (!produto) return;
+    const preco = produto.preco;
     const atual = numero(campoPreco.value);
     const anteriorAutomatico = parseFloat(campoPreco.dataset.precoAuto || "NaN");
     if (atual === 0 || atual === anteriorAutomatico) {
@@ -167,6 +258,7 @@
 
   corpo.addEventListener("input", (e) => {
     if (e.target.matches("[data-calc]")) recalcular();
+    if (e.target.matches('[data-campo="Produto"]')) aplicarProdutoCatalogo(e.target);
   });
   corpo.addEventListener("change", (e) => {
     if (e.target.matches("[data-adicional]")) recalcular();
@@ -198,6 +290,7 @@
     recalcular();
   }));
   campoFrete?.addEventListener("input", () => recalcular());
+  campoUrgencia?.addEventListener("change", () => recalcular());
 
   // ---------- Regra de pagamento ----------
   // Valores do select: 0 = Antecipado, 1 = 50% + 50%, 2 = Pagar depois
@@ -268,61 +361,41 @@
     });
   };
 
-  // Mostra a unidade (un/kg/m) e quanto tem no estoque; fica vermelho se a quantidade passar do estoque
-  const atualizarLinhaMaterial = (tr) => {
-    const select = tr.querySelector('[data-campo-mat="MaterialId"]');
-    const opcao = select.options[select.selectedIndex];
-    const sigla = opcao?.dataset.sigla || "un";
-    const estoque = parseFloat(opcao?.dataset.estoque || "0");
-    const qtd = numero(tr.querySelector('[data-campo-mat="Quantidade"]').value);
+  // Mostra a unidade (un/cm/ml) e quanto tem no estoque; fica vermelho se o total (ficha + extra) passar do estoque
+  function atualizarLinhaMaterial(tr) {
+    const id = tr.querySelector('[data-campo-mat="MaterialId"]').value;
     const disp = tr.querySelector("[data-mat-disponivel]");
-
-    tr.querySelector("[data-mat-sigla]").textContent = sigla;
-    if (select.value === "0") {
+    tr.querySelector("[data-mat-sigla]").textContent = infoMateriais[id]?.sigla || "un";
+    if (id === "0") {
       disp.textContent = "—";
       disp.classList.remove("falta");
       return;
     }
-    const texto = `${estoque.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${sigla}`;
-    const falta = qtd > estoque;
-    disp.textContent = falta ? `${texto} — insuficiente` : texto;
-    disp.classList.toggle("falta", falta);
-  };
+    const estoque = textoEstoque(id, necessarioPorMaterial[id] || 0);
+    disp.textContent = estoque.texto;
+    disp.classList.toggle("falta", estoque.falta);
+  }
 
   if (corpoMat) {
     document.getElementById("btnAddMaterial")?.addEventListener("click", () => {
       corpoMat.appendChild(modeloMat.content.cloneNode(true));
       reindexarMateriais();
-      const nova = linhasMat().at(-1);
-      atualizarLinhaMaterial(nova);
-      nova.querySelector("select").focus();
+      atualizarFicha();
+      linhasMat().at(-1).querySelector("select").focus();
     });
 
     corpoMat.addEventListener("click", (e) => {
       const botao = e.target.closest("[data-remover-mat]");
       if (!botao) return;
-      const tr = botao.closest("tr");
-      if (linhasMat().length > 1) {
-        tr.remove();
-      } else {
-        tr.querySelector("select").value = "0";
-        tr.querySelector('[data-campo-mat="Quantidade"]').value = "";
-        atualizarLinhaMaterial(tr);
-      }
+      botao.closest("tr").remove();
       reindexarMateriais();
+      atualizarFicha();
     });
 
-    corpoMat.addEventListener("change", (e) => {
-      const tr = e.target.closest("tr.mat-linha");
-      if (tr) atualizarLinhaMaterial(tr);
-    });
-    corpoMat.addEventListener("input", (e) => {
-      const tr = e.target.closest("tr.mat-linha");
-      if (tr) atualizarLinhaMaterial(tr);
-    });
+    corpoMat.addEventListener("change", () => atualizarFicha());
+    corpoMat.addEventListener("input", () => atualizarFicha());
 
     reindexarMateriais();
-    linhasMat().forEach(atualizarLinhaMaterial);
   }
 
   // ---------- Início ----------

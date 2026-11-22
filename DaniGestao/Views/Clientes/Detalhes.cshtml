@@ -17,6 +17,12 @@
     @if (whats is not null)
     {
       <a class="btn btn-outline-ink" href="@whats" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-1"></i> Conversar</a>
+      if (Model.Aniversario is DateTime dataNiver)
+      {
+        var ehHoje = dataNiver.Day == DateTime.Today.Day && dataNiver.Month == DateTime.Today.Month;
+        <a class="btn @(ehHoje ? "btn-primaria" : "btn-outline-ink")" href="@WhatsApp.Link(Model.Telefone, Mensagens.Aniversario(Model))" target="_blank" rel="noopener"
+           title="Abre o WhatsApp com a mensagem de aniversário cadastrada"><i class="bi bi-balloon-heart me-1"></i> @(ehHoje ? "Parabéns hoje!" : "Mensagem de aniversário")</a>
+      }
     }
     <a class="btn btn-outline-ink" asp-action="Editar" asp-route-id="@Model.Id"><i class="bi bi-pencil me-1"></i> Editar</a>
     <a class="btn btn-primaria" asp-controller="Pedidos" asp-action="Novo" asp-route-clienteId="@Model.Id"><i class="bi bi-bag-plus me-1"></i> Novo pedido</a>

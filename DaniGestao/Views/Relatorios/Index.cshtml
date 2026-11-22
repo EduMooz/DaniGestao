@@ -128,6 +128,69 @@
           }
         </section>
       </div>
+      <div class="col-12">
+        @{
+            var ocupacao = Model.CapacidadeMinutos > 0 ? Model.PrevistoMinutos * 100.0 / Model.CapacidadeMinutos : 0;
+            var difTotal = Model.PrevistoComTempoMinutos > 0
+                ? (Model.RealComTempoMinutos - Model.PrevistoComTempoMinutos) * 100.0 / Model.PrevistoComTempoMinutos
+                : (double?)null;
+        }
+        <section class="paper-card">
+          <h2 class="block-title"><i class="bi bi-hourglass-split"></i> Horas de produção <small class="text-muted-ink fw-normal">(pedidos com entrega no mês)</small></h2>
+          <div class="row g-3 mb-3">
+            <div class="col-sm-4">
+              <span class="text-muted-ink small d-block">Horas disponíveis no mês</span>
+              <strong class="fs-5">@Model.CapacidadeMinutos.ComoTempo()</strong>
+            </div>
+            <div class="col-sm-4">
+              <span class="text-muted-ink small d-block">Previsto pelas fichas</span>
+              <strong class="fs-5">@Model.PrevistoMinutos.ComoTempo()</strong>
+              <small class="d-block text-muted-ink">@ocupacao.ToString("0")% das horas do mês</small>
+            </div>
+            <div class="col-sm-4">
+              <span class="text-muted-ink small d-block">Real × previsto <small>(pedidos com tempo anotado)</small></span>
+              @if (difTotal.HasValue)
+              {
+                <strong class="fs-5 @(difTotal > 10 ? "text-atraso" : "")">@((difTotal > 0 ? "+" : "") + difTotal.Value.ToString("0"))%</strong>
+                <small class="d-block text-muted-ink">@Model.RealComTempoMinutos.ComoTempo() real · @Model.PrevistoComTempoMinutos.ComoTempo() previsto</small>
+              }
+              else
+              {
+                <strong class="fs-5">—</strong>
+                <small class="d-block text-muted-ink">anote o tempo real nos pedidos</small>
+              }
+            </div>
+          </div>
+          <div class="barra-ocupacao" title="Previsto ÷ horas disponíveis"><span style="width: @(Math.Min(100, ocupacao).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></span></div>
+
+          @if (Model.PedidosComTempo.Count > 0)
+          {
+            <div class="table-responsive mt-3">
+              <table class="table table-papel align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Pedido</th>
+                    <th class="text-end">Previsto</th>
+                    <th class="text-end">Real</th>
+                    <th class="text-end">Diferença</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach (var t in Model.PedidosComTempo)
+                  {
+                    <tr>
+                      <td><a asp-controller="Pedidos" asp-action="Detalhes" asp-route-id="@t.PedidoId">#@t.PedidoId</a> <small class="text-muted-ink">@t.Cliente</small></td>
+                      <td class="text-end text-nowrap">@(t.Previsto > 0 ? t.Previsto.ComoTempo() : "—")</td>
+                      <td class="text-end text-nowrap">@t.Real.ComoTempo()</td>
+                      <td class="text-end text-nowrap @(t.Diferenca > 10 ? "text-atraso fw-bold" : "")">@(t.Diferenca.HasValue ? (t.Diferenca > 0 ? "+" : "") + t.Diferenca.Value.ToString("0") + "%" : "—")</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+      </div>
     </div>
   </div>
 

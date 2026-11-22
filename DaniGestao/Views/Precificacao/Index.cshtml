@@ -1,0 +1,194 @@
+@model PrecificacaoViewModel
+@{
+    ViewData["Title"] = "Precificação";
+    var cfg = Model.Configuracao;
+    var p = Model.Parametros;
+    var ptBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    string Dinheiro(decimal v) => v.ToString("0.00", ptBR);
+    string Pct(decimal v) => v.ToString("0.##", ptBR);
+    var temSalarioNosCustos = Model.CustosFixos.Any(c => c.Descricao.Contains("salário", StringComparison.OrdinalIgnoreCase)
+                                                      || c.Descricao.Contains("salario", StringComparison.OrdinalIgnoreCase));
+    var divisorCartao = 1 - cfg.PercentualCartao / 100m;
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Como os preços são calculados</p>
+    <h1 class="page-title">Precificação</h1>
+    <p class="text-muted-ink mb-0 mt-1">Salário desejado, horas de trabalho e custos fixos. Os valores por minuto entram no preço de cada produto do catálogo.</p>
+  </div>
+  <a class="btn btn-outline-ink" asp-controller="Catalogo" asp-action="Index"><i class="bi bi-journal-bookmark me-1"></i> Ver catálogo</a>
+</div>
+
+@if (Model.ProdutosAbaixoDoSugerido > 0)
+{
+  <a class="alert alert-papel alert-aviso d-flex align-items-center gap-2 text-decoration-none" asp-controller="Catalogo" asp-action="Index">
+    <i class="bi bi-exclamation-triangle-fill"></i>
+    <span><strong>@Model.ProdutosAbaixoDoSugerido @(Model.ProdutosAbaixoDoSugerido == 1 ? "produto está" : "produtos estão")</strong> com o preço aplicado abaixo do sugerido pelos valores de hoje. Clique para ver no catálogo.</span>
+  </a>
+}
+
+<!-- Números por hora / minuto -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: #fff">
+      <span class="stat-label"><i class="bi bi-clock"></i> Horas trabalhadas/mês</span>
+      <strong>@p.HorasMes h</strong>
+      <small class="text-muted-ink">@cfg.DiasPorMes dias × @cfg.HorasPorDia h</small>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: var(--lilas-claro)">
+      <span class="stat-label"><i class="bi bi-person-workspace"></i> Mão de obra</span>
+      <strong class="stat-money">@p.MaoDeObraMinuto.MoedaDetalhada()<small>/min</small></strong>
+      <small class="text-muted-ink">@p.MaoDeObraHora.ToString("C") por hora</small>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: #FBEFCB">
+      <span class="stat-label"><i class="bi bi-house-gear"></i> Custo fixo</span>
+      <strong class="stat-money">@p.CustoFixoMinuto.MoedaDetalhada()<small>/min</small></strong>
+      <small class="text-muted-ink">@p.CustoFixoHora.ToString("C") por hora</small>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: #DCE6DA">
+      <span class="stat-label"><i class="bi bi-hourglass-split"></i> Cada minuto custa</span>
+      <strong class="stat-money">@((p.MaoDeObraMinuto + p.CustoFixoMinuto).MoedaDetalhada())</strong>
+      <small class="text-muted-ink">mão de obra + custo fixo</small>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Configuração -->
+  <div class="col-xl-5">
+    <form asp-action="SalvarConfiguracao" method="post" class="paper-card form-papel mb-4" novalidate>
+      <h2 class="block-title"><i class="bi bi-person-workspace"></i> Mão de obra e horas</h2>
+      <div class="row g-3">
+        <div class="col-12">
+          <label asp-for="Configuracao.SalarioDesejado" class="form-label"></label>
+          <input name="SalarioDesejado" id="Configuracao_SalarioDesejado" value="@Dinheiro(cfg.SalarioDesejado)" class="form-control text-end" type="text" inputmode="decimal" data-dinheiro>
+        </div>
+        <div class="col-6">
+          <label asp-for="Configuracao.DiasPorMes" class="form-label"></label>
+          <input name="DiasPorMes" id="Configuracao_DiasPorMes" value="@cfg.DiasPorMes" class="form-control text-center" type="number" min="1" max="31">
+        </div>
+        <div class="col-6">
+          <label asp-for="Configuracao.HorasPorDia" class="form-label"></label>
+          <input name="HorasPorDia" id="Configuracao_HorasPorDia" value="@cfg.HorasPorDia" class="form-control text-center" type="number" min="1" max="24">
+        </div>
+      </div>
+
+      <h2 class="block-title mt-4"><i class="bi bi-percent"></i> Lucro, cartão e urgência</h2>
+      <div class="row g-3">
+        <div class="col-6">
+          <label asp-for="Configuracao.PercentualLucroPadrao" class="form-label"></label>
+          <div class="input-group">
+            <input name="PercentualLucroPadrao" id="Configuracao_PercentualLucroPadrao" value="@Pct(cfg.PercentualLucroPadrao)" class="form-control text-end" type="text" inputmode="decimal">
+            <span class="input-group-text">%</span>
+          </div>
+          <small class="text-muted-ink">Vem preenchido nos produtos novos.</small>
+        </div>
+        <div class="col-6">
+          <label asp-for="Configuracao.PercentualCartao" class="form-label"></label>
+          <div class="input-group">
+            <input name="PercentualCartao" id="Configuracao_PercentualCartao" value="@Pct(cfg.PercentualCartao)" class="form-control text-end" type="text" inputmode="decimal">
+            <span class="input-group-text">%</span>
+          </div>
+          <small class="text-muted-ink">Cartão = preço final ÷ @divisorCartao.ToString("0.##", ptBR).</small>
+        </div>
+        <div class="col-6">
+          <label asp-for="Configuracao.ValorTaxaUrgencia" class="form-label"></label>
+          <input name="ValorTaxaUrgencia" id="Configuracao_ValorTaxaUrgencia" value="@Dinheiro(cfg.ValorTaxaUrgencia)" class="form-control text-end" type="text" inputmode="decimal" data-dinheiro>
+          <small class="text-muted-ink">Somada ao pedido quando a cliente pede urgência.</small>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primaria"><i class="bi bi-check-lg me-1"></i> Salvar</button>
+      </div>
+    </form>
+
+    <!-- Fórmulas -->
+    <section class="paper-card">
+      <h2 class="block-title"><i class="bi bi-calculator"></i> Como o preço de uma peça é calculado</h2>
+      <ol class="formulas">
+        <li><strong>Salário proporcional</strong> = tempo da peça (min) × @p.MaoDeObraMinuto.MoedaDetalhada()</li>
+        <li><strong>Custo fixo proporcional</strong> = tempo da peça (min) × @p.CustoFixoMinuto.MoedaDetalhada()</li>
+        <li><strong>Materiais</strong> = soma de (valor por unidade × quantidade utilizada)</li>
+        <li><strong>Custo total da peça</strong> = 1 + 2 + 3</li>
+        <li><strong>Margem de lucro</strong> = custo ÷ (1 − % lucro) − custo</li>
+        <li><strong>Preço final com lucro (Pix)</strong> = custo + margem</li>
+        <li><strong>Preço de venda (cartão)</strong> = preço final ÷ @divisorCartao.ToString("0.##", ptBR)</li>
+      </ol>
+      <p class="text-muted-ink small mb-0">O preço aplicado de cada produto continua o mesmo até a Dani mudar no catálogo. O sistema mostra quando ele fica abaixo do sugerido.</p>
+    </section>
+  </div>
+
+  <!-- Custos fixos -->
+  <div class="col-xl-7">
+    <section class="paper-card p-0 overflow-hidden">
+      <div class="p-3 pb-0">
+        <h2 class="block-title"><i class="bi bi-house-gear"></i> Custos fixos mensais <span class="count">@Model.CustosFixos.Count</span></h2>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-papel align-middle mb-0 tabela-custos">
+          <thead>
+            <tr>
+              <th>Descrição</th>
+              <th class="d-none d-md-table-cell">Observação</th>
+              <th class="text-end" style="width: 140px">Valor (R$)</th>
+              <th style="width: 96px"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach (var c in Model.CustosFixos)
+            {
+              var formId = $"custo-{c.Id}";
+              <tr>
+                <td><input form="@formId" name="Descricao" value="@c.Descricao" class="form-control form-control-sm" maxlength="100" aria-label="Descrição"></td>
+                <td class="d-none d-md-table-cell"><input form="@formId" name="Observacao" value="@c.Observacao" class="form-control form-control-sm" maxlength="100" placeholder="—" aria-label="Observação"></td>
+                <td><input form="@formId" name="Valor" value="@Dinheiro(c.Valor)" class="form-control form-control-sm text-end" inputmode="decimal" data-dinheiro aria-label="Valor"></td>
+                <td class="text-end text-nowrap">
+                  <form id="@formId" asp-action="EditarCusto" asp-route-id="@c.Id" method="post" class="d-inline">
+                    <button type="submit" class="btn btn-icon-round btn-sm" title="Salvar alteração"><i class="bi bi-check-lg"></i></button>
+                  </form>
+                  <form asp-action="ExcluirCusto" asp-route-id="@c.Id" method="post" class="d-inline" onsubmit="return confirm('Remover este custo fixo?');">
+                    <button type="submit" class="btn btn-icon-round btn-sm" title="Remover"><i class="bi bi-trash"></i></button>
+                  </form>
+                </td>
+              </tr>
+            }
+            <!-- Novo custo -->
+            <tr class="linha-novo-custo">
+              <td><input form="novoCusto" name="Descricao" class="form-control form-control-sm" maxlength="100" placeholder="Novo custo (ex.: Internet)" aria-label="Descrição do novo custo" required></td>
+              <td class="d-none d-md-table-cell"><input form="novoCusto" name="Observacao" class="form-control form-control-sm" maxlength="100" placeholder="Observação (opcional)" aria-label="Observação do novo custo"></td>
+              <td><input form="novoCusto" name="Valor" class="form-control form-control-sm text-end" inputmode="decimal" placeholder="0,00" data-dinheiro aria-label="Valor do novo custo"></td>
+              <td class="text-end">
+                <form id="novoCusto" asp-action="AdicionarCusto" method="post" class="d-inline">
+                  <button type="submit" class="btn btn-primaria btn-sm" title="Adicionar"><i class="bi bi-plus-lg"></i></button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td class="fw-bold">Total</td>
+              <td class="d-none d-md-table-cell"></td>
+              <td class="text-end fw-bold text-nowrap">@p.CustosFixos.ToString("C")</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="p-3">
+        <p class="text-muted-ink small mb-1"><i class="bi bi-info-circle"></i> Altere o valor e clique em <i class="bi bi-check-lg"></i> para salvar a linha. Quando uma assinatura acabar, remova a linha: o custo fixo por minuto cai e os preços sugeridos acompanham.</p>
+        @if (temSalarioNosCustos)
+        {
+          <p class="small mb-0 nota-salario"><i class="bi bi-lightbulb"></i> O salário também entra como <strong>mão de obra</strong> em cada peça (@p.MaoDeObraMinuto.MoedaDetalhada()/min). Com a linha "Salário" nos custos fixos ele é contado duas vezes, como na planilha.</p>
+        }
+      </div>
+    </section>
+  </div>
+</div>

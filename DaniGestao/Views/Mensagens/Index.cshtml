@@ -1,0 +1,109 @@
+@{
+    ViewData["Title"] = "Mensagens do WhatsApp";
+    var exemplos = MensagensWhatsApp.Variaveis.ToDictionary(v => v.Nome, v => v.Exemplo);
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">WhatsApp</p>
+    <h1 class="page-title">Mensagens <em>prontas</em></h1>
+    <p class="text-muted-ink mb-0 mt-1">Escreva o texto de cada etapa do pedido e o de aniversário. O botão do WhatsApp abre a conversa com a cliente já com esse texto. É só conferir e enviar.</p>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-xl-8">
+    <form asp-action="Salvar" method="post" id="formMensagens">
+      @foreach (var t in MensagensWhatsApp.Tipos)
+      {
+        var personalizada = Mensagens.Personalizada(t.Chave);
+        <section class="paper-card mb-4 mensagem-card" id="@t.Chave">
+          <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-2">
+            <div>
+              <h2 class="block-title mb-0"><i class="bi @t.Icone"></i> @t.Titulo
+                @if (personalizada) { <span class="mini-badge">personalizada</span> }
+              </h2>
+              <small class="text-muted-ink">@t.Quando</small>
+            </div>
+            @if (personalizada)
+            {
+              <button type="submit" class="btn btn-link btn-sm p-0" formaction="@Url.Action("Restaurar", new { chave = t.Chave })" formnovalidate
+                      onclick="return confirm('Voltar esta mensagem para o texto padrão?');">
+                <i class="bi bi-arrow-counterclockwise"></i> voltar ao texto padrão
+              </button>
+            }
+          </div>
+          <textarea class="form-control" name="textos[@t.Chave]" rows="4" maxlength="1000" data-mensagem
+                    data-pedido="@(t.DoPedido ? "true" : "false")" aria-label="Mensagem: @t.Titulo">@Mensagens.Texto(t.Chave)</textarea>
+          <div class="previa-whats mt-2">
+            <span class="previa-rotulo"><i class="bi bi-eye"></i> Como fica (exemplo):</span>
+            <p class="previa-texto mb-0" data-previa></p>
+          </div>
+        </section>
+      }
+
+      <div class="form-actions sticky-salvar">
+        <button type="submit" class="btn btn-primaria btn-lg"><i class="bi bi-check-lg me-1"></i> Salvar mensagens</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Variáveis -->
+  <div class="col-xl-4">
+    <div class="sticky-xl">
+      <section class="paper-card">
+        <h2 class="block-title"><i class="bi bi-braces"></i> Variáveis</h2>
+        <p class="text-muted-ink small">Clique para colocar no texto (onde está o cursor). Na hora de enviar, o sistema troca pelos dados da cliente e do pedido.</p>
+        <ul class="lista-variaveis">
+          @foreach (var v in MensagensWhatsApp.Variaveis)
+          {
+            <li>
+              <button type="button" class="chip-variavel" data-variavel="@("{" + v.Nome + "}")">@("{" + v.Nome + "}")</button>
+              <small>@(v.Descricao + (v.SoPedido ? "" : " · vale também no aniversário"))</small>
+            </li>
+          }
+        </ul>
+        <p class="text-muted-ink small mb-0"><i class="bi bi-info-circle"></i> Na mensagem de <strong>aniversário</strong> só funcionam {nome}, {nome_completo} e {atelier}: ela não tem pedido. Deixar uma mensagem vazia volta para o texto padrão.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+@section Scripts {
+  <script>
+    (() => {
+      const exemplos = @Json.Serialize(exemplos);
+      const campos = [...document.querySelectorAll("[data-mensagem]")];
+      let ultimoCampo = campos[0];
+
+      // Prévia: troca as variáveis pelos exemplos
+      const atualizarPrevia = (campo) => {
+        const previa = campo.closest(".mensagem-card").querySelector("[data-previa]");
+        previa.textContent = campo.value.replace(/\{([a-zA-Z_]+)\}/g, (inteiro, nome) => {
+          const chave = nome.toLowerCase();
+          return chave in exemplos ? exemplos[chave] : inteiro;
+        }).trim();
+      };
+
+      campos.forEach((campo) => {
+        campo.addEventListener("input", () => atualizarPrevia(campo));
+        campo.addEventListener("focus", () => (ultimoCampo = campo));
+        atualizarPrevia(campo);
+      });
+
+      // Clique na variável: insere onde está o cursor do último campo usado
+      document.querySelectorAll("[data-variavel]").forEach((botao) => {
+        botao.addEventListener("click", () => {
+          if (!ultimoCampo) return;
+          const texto = botao.dataset.variavel;
+          const inicio = ultimoCampo.selectionStart ?? ultimoCampo.value.length;
+          const fim = ultimoCampo.selectionEnd ?? inicio;
+          ultimoCampo.value = ultimoCampo.value.slice(0, inicio) + texto + ultimoCampo.value.slice(fim);
+          ultimoCampo.focus();
+          ultimoCampo.setSelectionRange(inicio + texto.length, inicio + texto.length);
+          atualizarPrevia(ultimoCampo);
+        });
+      });
+    })();
+  </script>
+}

@@ -7,7 +7,8 @@
     var porTotal = Model.ModoPreco == "total";
     var ptBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
     string Qtd(double q) => q.ToString("0.###", ptBR);
-    var totalInicial = Model.ValorTotalInformado ?? Model.ValorTotal;
+    // Valor pago = quantidade × valor por unidade (sem o frete; vale também para item sem controle de estoque)
+    var totalInicial = Model.ValorTotalInformado ?? Math.Round((decimal)Model.QuantidadeAtual * Model.ValorUnitario, 2);
 }
 
 <div class="page-head">
@@ -23,7 +24,7 @@
   <div class="row g-3">
     <div class="col-md-6">
       <label asp-for="Nome" class="form-label"></label>
-      <input asp-for="Nome" class="form-control" placeholder="Ex.: Papelão para capas 1,9 mm" autofocus>
+      <input asp-for="Nome" class="form-control" placeholder="Ex.: Papel Offset A5 120g" autofocus>
       <span asp-validation-for="Nome" class="text-danger small"></span>
     </div>
     <div class="col-md-3">
@@ -39,15 +40,23 @@
       <select asp-for="TipoMedida" asp-items="Html.GetEnumSelectList<TipoMedida>()" class="form-select" id="campoMedida"></select>
     </div>
 
+    <div class="col-12">
+      <div class="form-check form-switch">
+        <input asp-for="ControlaEstoque" class="form-check-input" role="switch" id="campoControla">
+        <label asp-for="ControlaEstoque" class="form-check-label" for="campoControla"></label>
+      </div>
+      <small class="text-muted-ink" id="explicaControla"></small>
+    </div>
+
     <div class="col-6 col-md-3">
-      <label asp-for="QuantidadeAtual" class="form-label"></label>
+      <label class="form-label" for="campoQuantidade" id="rotuloQuantidade">Quantidade em estoque</label>
       <div class="input-group">
         <input name="QuantidadeAtual" id="campoQuantidade" value="@Qtd(Model.QuantidadeAtual)" class="form-control text-end" type="text" inputmode="decimal" data-decimal>
         <span class="input-group-text" data-sigla>@Model.Sigla</span>
       </div>
       <span asp-validation-for="QuantidadeAtual" class="text-danger small"></span>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-md-3" id="blocoMinima">
       <label asp-for="QuantidadeMinima" class="form-label"></label>
       <div class="input-group">
         <input name="QuantidadeMinima" value="@Qtd(Model.QuantidadeMinima)" class="form-control text-end" type="text" inputmode="decimal" data-decimal>
@@ -65,7 +74,7 @@
         <input type="radio" class="btn-check" name="ModoPreco" id="modoUnitario" value="unitario" checked="@(!porTotal)" data-modo-preco>
         <label class="btn btn-opcao btn-sm" for="modoUnitario"><i class="bi bi-tag me-1"></i> Pelo valor unitário</label>
         <input type="radio" class="btn-check" name="ModoPreco" id="modoTotal" value="total" checked="@porTotal" data-modo-preco>
-        <label class="btn btn-opcao btn-sm" for="modoTotal"><i class="bi bi-receipt me-1"></i> Pelo valor total</label>
+        <label class="btn btn-opcao btn-sm" for="modoTotal"><i class="bi bi-receipt me-1"></i> Pelo valor pago</label>
       </div>
     </div>
 
@@ -76,7 +85,7 @@
         <span asp-validation-for="ValorUnitario" class="text-danger small"></span>
       </div>
       <div class="col-6 col-md-3">
-        <label class="form-label" for="campoValorTotal">Valor total (R$)</label>
+        <label class="form-label" for="campoValorTotal">Valor pago (R$)</label>
         <input name="ValorTotalInformado" id="campoValorTotal" value="@totalInicial.ToString("0.00", ptBR)" class="form-control text-end" type="text" inputmode="decimal" placeholder="0,00" data-dinheiro>
         <span asp-validation-for="ValorTotalInformado" class="text-danger small"></span>
       </div>
@@ -106,7 +115,7 @@
     </div>
   </div>
 
-  <p class="text-muted-ink small mt-3 mb-0"><i class="bi bi-info-circle"></i> Quando a quantidade chegar na mínima, o material aparece no painel como <strong>"comprar"</strong>. Quando chegar a <strong>0</strong>, aparece como <strong>"esgotado"</strong>. Peso e metragem aceitam casas decimais (ex.: 1,5 m ou 0,25 kg).</p>
+  <p class="text-muted-ink small mt-3 mb-0"><i class="bi bi-info-circle"></i> Quando a quantidade chegar na mínima, o material aparece no painel como <strong>"comprar"</strong>. Quando chegar a <strong>0</strong>, aparece como <strong>"esgotado"</strong>. Centímetro e mililitro aceitam casas decimais (ex.: 2,5 cm).</p>
 
   <div class="form-actions">
     <button type="submit" class="btn btn-primaria"><i class="bi bi-check-lg me-1"></i> Salvar</button>
@@ -135,8 +144,12 @@
       const frete = document.getElementById("campoFreteMaterial");
       const custoComFrete = document.getElementById("custoComFrete");
       const totalComFrete = document.getElementById("totalComFrete");
-      const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 4 });
-      const siglas = { "0": "un", "1": "kg", "2": "m" };
+      const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 6 });
+      const siglas = { "0": "un", "1": "cm", "2": "ml" };
+      const controla = document.getElementById("campoControla");
+      const rotuloQtd = document.getElementById("rotuloQuantidade");
+      const blocoMinima = document.getElementById("blocoMinima");
+      const explicaControla = document.getElementById("explicaControla");
 
       const numero = (t) => {
         let v = (t || "").replace(/\s|R\$/g, "");
@@ -151,11 +164,11 @@
         const sigla = siglas[medida.value] || "un";
         if (modo() === "unitario") {
           total.value = formatar(q * numero(unit.value), 2);
-          explica.textContent = `Valor total = ${formatar(q, 3)} ${sigla} × valor por ${sigla}.`;
+          explica.textContent = `Valor pago = ${formatar(q, 3)} ${sigla} × valor por ${sigla}.`;
         } else {
-          unit.value = q > 0 ? formatar(numero(total.value) / q, 4) : "0,00";
+          unit.value = q > 0 ? formatar(numero(total.value) / q, 6) : "0,00";
           explica.textContent = q > 0
-            ? `Valor por ${sigla} = valor total ÷ ${formatar(q, 3)} ${sigla}.`
+            ? `Valor por ${sigla} = valor pago ÷ ${formatar(q, 3)} ${sigla}.`
             : "Informe a quantidade para calcular o valor por unidade.";
         }
 
@@ -183,6 +196,18 @@
         document.querySelectorAll("[data-sigla]").forEach((el) => (el.textContent = sigla));
         recalcular();
       };
+
+      // Sem controle de estoque: a quantidade é só a da compra (para o valor por unidade)
+      const aplicarControle = () => {
+        const sim = controla.checked;
+        rotuloQtd.textContent = sim ? "Quantidade em estoque" : "Quantidade comprada";
+        blocoMinima.classList.toggle("d-none", !sim);
+        explicaControla.textContent = sim
+          ? "Dá baixa quando um pedido entra em produção e avisa \"comprar\" na quantidade mínima."
+          : "Item só de custo (ex.: impressão, embalagem média, frete): entra no preço dos produtos, mas não tem estoque, não dá baixa e não avisa \"comprar\".";
+      };
+      controla.addEventListener("change", aplicarControle);
+      aplicarControle();
 
       document.querySelectorAll("[data-modo-preco]").forEach((r) => r.addEventListener("change", aplicarModo));
       [qtd, unit, total, frete].forEach((c) => c.addEventListener("input", recalcular));

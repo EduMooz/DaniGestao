@@ -62,10 +62,24 @@ public class Pedido
     // ---- Campos calculados (não vão para o banco) ----
 
     /// <summary>Soma dos itens (sem frete).</summary>
+    /// <summary>Tempo que a produção levou de verdade (anotado pela Dani). Vazio = ainda não anotado.</summary>
+    [Range(0, 1000000, ErrorMessage = "Tempo inválido.")]
+    public int? TempoRealMinutos { get; set; }
+
+    /// <summary>Tempo previsto pela ficha dos produtos (tempo da peça × quantidade).</summary>
+    [NotMapped] public int TempoPrevistoMinutos => Itens.Sum(i => i.TempoPrevistoTotal);
+
     [NotMapped] public decimal ValorItens => Itens.Sum(i => i.Subtotal);
 
     /// <summary>Total do pedido = itens + frete.</summary>
-    [NotMapped] public decimal ValorTotal => ValorItens + ValorFrete;
+    /// <summary>Taxa de urgência na entrega (0 = sem urgência). Guarda o valor cobrado na época.</summary>
+    [Display(Name = "Taxa de urgência (R$)")]
+    [Range(0.0, 100000.0, ErrorMessage = "Taxa de urgência inválida.")]
+    public decimal TaxaUrgencia { get; set; }
+
+    [NotMapped] public bool Urgente => TaxaUrgencia > 0;
+
+    [NotMapped] public decimal ValorTotal => ValorItens + ValorFrete + TaxaUrgencia;
 
     [NotMapped] public decimal ValorPago => Pagamentos.Sum(p => p.Valor);
 

@@ -35,7 +35,7 @@
         @foreach (var p in Model)
         {
           var proximo = p.Status.Proximo();
-          var whats = WhatsApp.Link(p.Cliente?.Telefone, WhatsApp.MensagemPedido(p));
+          var whats = WhatsApp.Link(p.Cliente?.Telefone, Mensagens.Pedido(p));
           var bloqueado = p.Status == StatusPedido.Orcamento && !p.PodeIniciarProducao;
           <tr class="@(p.Atrasado ? "linha-atraso" : "") @(p.Status == StatusPedido.Cancelado ? "linha-cancelada" : "")">
             <td class="text-muted-ink">
@@ -49,6 +49,7 @@
             }
             <td class="col-itens">
               <span title="@(string.Join(" | ", p.Itens.Select(i => $"{i.Quantidade}× {i.Produto}")))">@p.Resumo</span>
+              @if (p.Urgente) { <span class="mini-badge mini-badge-urgente" title="Urgência na entrega"><i class="bi bi-lightning-charge-fill"></i> urgente</span> }
               @if (p.QuantidadeItens > 1) { <small class="text-muted-ink d-block">@p.QuantidadeItens unidades</small> }
             </td>
             <td class="text-nowrap @(p.Atrasado ? "text-atraso fw-bold" : "")">

@@ -2,6 +2,7 @@ using System.Globalization;
 using DaniGestao.Data;
 using DaniGestao.Models;
 using DaniGestao.Models.ViewModels;
+using DaniGestao.Servicos;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -120,6 +121,28 @@ public class RelatoriosController(PapelariaContext db) : BaseController
             .AsSplitQuery()
             .ToListAsync();
         vm.AReceberHoje = emAberto.Sum(p => p.ValorRestante);
+
+        // Horas de produção: pedidos com entrega no mês (confirmados), previsto pela ficha × real anotado
+        var parametros = await PrecificacaoDados.ParametrosAsync(db);
+        var entregasDoMes = await db.Pedidos
+            .Include(p => p.Cliente).Include(p => p.Itens)
+            .Where(p => p.DataEntrega >= inicio && p.DataEntrega < fim
+                        && p.Status != StatusPedido.Orcamento && p.Status != StatusPedido.Cancelado)
+            .AsSplitQuery()
+            .ToListAsync();
+        vm.CapacidadeMinutos = parametros.MinutosMes;
+        vm.PrevistoMinutos = entregasDoMes.Sum(p => p.TempoPrevistoMinutos);
+        vm.PedidosComTempo = entregasDoMes
+            .Where(p => p.TempoRealMinutos.HasValue)
+            .OrderBy(p => p.DataEntrega)
+            .Select(p => new LinhaTempo
+            {
+                PedidoId = p.Id,
+                Cliente = p.Cliente?.Nome ?? "",
+                Previsto = p.TempoPrevistoMinutos,
+                Real = p.TempoRealMinutos!.Value
+            })
+            .ToList();
 
         // Série dos últimos 6 meses (gráfico)
         for (var m = inicioSerie; m < fim; m = m.AddMonths(1))

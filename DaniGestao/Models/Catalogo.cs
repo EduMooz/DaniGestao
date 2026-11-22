@@ -2,7 +2,10 @@ using System.ComponentModel.DataAnnotations;
 
 namespace DaniGestao.Models;
 
-/// <summary>Produto do catálogo (ex.: Planner Permanente) com preço padrão. A Dani cadastra, edita e exclui.</summary>
+/// <summary>
+/// Produto do catálogo (ex.: Planner Permanente) com a ficha de custo (tempo + materiais) e o preço aplicado.
+/// A Dani cadastra, edita e exclui.
+/// </summary>
 public class Produto
 {
     public int Id { get; set; }
@@ -16,8 +19,9 @@ public class Produto
     [StringLength(50, ErrorMessage = "Máximo de 50 caracteres.")]
     public string? Categoria { get; set; }
 
-    [Display(Name = "Preço padrão (R$)")]
-    [Required(ErrorMessage = "Informe o preço padrão.")]
+    /// <summary>Preço de venda aplicado (no cartão). É o preço que entra no pedido.</summary>
+    [Display(Name = "Preço de venda aplicado (R$)")]
+    [Required(ErrorMessage = "Informe o preço de venda.")]
     [Range(0.0, 1000000.0, ErrorMessage = "Preço inválido.")]
     public decimal PrecoPadrao { get; set; }
 
@@ -28,6 +32,19 @@ public class Produto
     /// <summary>Produtos inativos não aparecem no formulário do pedido (mas não somem do cadastro).</summary>
     [Display(Name = "Ativo (aparece no pedido)")]
     public bool Ativo { get; set; } = true;
+
+    // ---- Ficha de custo (aba "Precificação de Produtos" da planilha) ----
+
+    [Display(Name = "Tempo de produção da peça (min)")]
+    [Range(0, 100000, ErrorMessage = "Informe o tempo em minutos (0 a 100.000).")]
+    public int TempoProducaoMinutos { get; set; }
+
+    [Display(Name = "% de lucro pretendido")]
+    [Range(0.0, 95.0, ErrorMessage = "O lucro deve ser de 0% a 95%.")]
+    public decimal PercentualLucro { get; set; } = 30m;
+
+    /// <summary>Materiais usados em UMA peça (com a quantidade).</summary>
+    public List<ProdutoMaterial> Materiais { get; set; } = [];
 }
 
 /// <summary>Adicional/incremento que pode ser somado a qualquer item (ex.: nome em dourado, embalagem para presente).</summary>

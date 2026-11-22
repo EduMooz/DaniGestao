@@ -59,6 +59,16 @@ public class PainelViewModel
 
     /// <summary>Aviso do backup (falhou / atrasado), ou null quando está em dia.</summary>
     public string? AvisoBackup { get; set; }
+
+    /// <summary>Clientes que fazem aniversário hoje ou nos próximos 7 dias.</summary>
+    public List<Aniversariante> Aniversariantes { get; set; } = [];
+}
+
+/// <summary>Cliente e a data do próximo aniversário.</summary>
+public record Aniversariante(Cliente Cliente, DateTime Data)
+{
+    public int Dias => (Data.Date - DateTime.Today).Days;
+    public bool Hoje => Dias == 0;
 }
 
 /// <summary>Dados do Relatório do mês.</summary>
@@ -95,10 +105,27 @@ public class RelatorioMensalViewModel
     public List<LinhaRanking> TopClientes { get; set; } = [];
     public List<LinhaRanking> MateriaisMaisUsados { get; set; } = [];
 
+    // Horas de produção (pedidos com ENTREGA no mês)
+    public int CapacidadeMinutos { get; set; }
+    public int PrevistoMinutos { get; set; }
+    public List<LinhaTempo> PedidosComTempo { get; set; } = [];
+    public int PrevistoComTempoMinutos => PedidosComTempo.Sum(p => p.Previsto);
+    public int RealComTempoMinutos => PedidosComTempo.Sum(p => p.Real);
+
     // Gráfico dos últimos 6 meses
     public List<string> SerieMeses { get; set; } = [];
     public List<decimal> SerieVendido { get; set; } = [];
     public List<decimal> SerieRecebido { get; set; } = [];
+}
+
+/// <summary>Pedido com o tempo real anotado (para comparar com o previsto).</summary>
+public class LinhaTempo
+{
+    public int PedidoId { get; set; }
+    public string Cliente { get; set; } = "";
+    public int Previsto { get; set; }
+    public int Real { get; set; }
+    public double? Diferenca => Previsto > 0 ? (Real - Previsto) * 100.0 / Previsto : null;
 }
 
 /// <summary>Uma linha de ranking (produto, cliente ou material).</summary>
@@ -137,4 +164,13 @@ public class BackupViewModel
     public List<ArquivoBackup> Backups { get; set; } = [];
     public List<SugestaoPasta> Sugestoes { get; set; } = [];
     public string? Aviso { get; set; }
+}
+
+/// <summary>Tela de precificação (custos fixos e horas de trabalho).</summary>
+public class PrecificacaoViewModel
+{
+    public ConfiguracaoPrecificacao Configuracao { get; set; } = new();
+    public List<CustoFixo> CustosFixos { get; set; } = [];
+    public ParametrosPreco Parametros { get; set; } = new();
+    public int ProdutosAbaixoDoSugerido { get; set; }
 }

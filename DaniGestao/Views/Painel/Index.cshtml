@@ -128,6 +128,30 @@
 
   <div class="col-xxl-4">
     <div class="row g-4">
+      @if (Model.Aniversariantes.Count > 0)
+      {
+        <div class="col-12">
+          <section class="paper-card aniversarios-card">
+            <h2 class="block-title"><i class="bi bi-balloon-heart"></i> Aniversariantes <span class="count">@Model.Aniversariantes.Count</span></h2>
+            <ul class="lista-simples">
+              @foreach (var a in Model.Aniversariantes)
+              {
+                var linkNiver = WhatsApp.Link(a.Cliente.Telefone, Mensagens.Aniversario(a.Cliente));
+                <li class="@(a.Hoje ? "aniversario-hoje" : "")">
+                  <a asp-controller="Clientes" asp-action="Detalhes" asp-route-id="@a.Cliente.Id">
+                    <span>@a.Cliente.Nome <small>@(a.Hoje ? "hoje! 🎉" : a.Dias == 1 ? "amanhã" : a.Data.ToString("dddd, dd/MM"))</small></span>
+                  </a>
+                  @if (linkNiver is not null)
+                  {
+                    <a class="btn btn-icon-round btn-sm @(a.Hoje ? "btn-whats-hoje" : "")" href="@linkNiver" target="_blank" rel="noopener" title="Mandar a mensagem de aniversário no WhatsApp"><i class="bi bi-whatsapp"></i></a>
+                  }
+                </li>
+              }
+            </ul>
+            <a class="link-arrow small" asp-controller="Mensagens" asp-action="Index" asp-fragment="Aniversario">Editar a mensagem de aniversário</a>
+          </section>
+        </div>
+      }
       <div class="col-lg-6 col-xxl-12">
         <section class="paper-card h-100">
           <h2 class="block-title"><i class="bi bi-wallet2"></i> A receber <span class="count">@Model.AReceber.Count</span></h2>

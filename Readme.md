@@ -16,16 +16,18 @@ Foi feito em ASP.NET Core MVC (.NET 10) com banco SQLite e pensado para uso no *
 |---|---|
 | **Login** | Acesso com usuário e senha (a senha fica guardada com hash PBKDF2) |
 | **Agenda** | Calendário do mês com os pedidos pela **data de entrega**, cores por etapa, atrasados em vermelho, ícone de entrega/retirada e lista dos próximos 7 dias |
-| **Painel** | Resumo do dia: atrasados, prontos para entregar, em produção, orçamentos, quanto falta receber, materiais para comprar e totais do mês |
+| **Painel** | Resumo do dia: **aniversariantes** (hoje e próximos 7 dias, com botão da mensagem de aniversário), atrasados, prontos para entregar, em produção, orçamentos, quanto falta receber, materiais para comprar e totais do mês |
 | **Pedidos** | Lista com filtros (em aberto, atrasados, por status, a receber) e busca por cliente, produto ou personalização |
-| **Novo/Editar pedido** | Cliente, data do pedido, prazo, **vários itens** (produto do **catálogo** com preço padrão, quantidade, personalização, preço base e **adicionais**), **materiais utilizados** (do estoque, com quantidade), **entrega ou retirada** com endereço e **valor do frete**, condição de pagamento e status |
-| **Detalhes do pedido** | Linha do tempo, **mudar a data de entrega** (fica anotado nas observações), itens e adicionais, dados da entrega, **recebimentos** (entrada, restante...), **fotos da arte** (referência, rascunhos, arte aprovada), materiais, mensagem pronta no WhatsApp |
+| **Novo/Editar pedido** | Cliente, data do pedido, prazo, **vários itens** (produto do **catálogo** com o preço aplicado, quantidade, personalização e **adicionais**), **materiais utilizados calculados pela ficha** (ficha × quantidade) + materiais extras, **tempo previsto**, total e **valor no Pix**, **entrega ou retirada** com endereço e **valor do frete**, condição de pagamento, **taxa de urgência** (caixa de seleção, somada ao total) e status |
+| **Detalhes do pedido** | Linha do tempo, **mudar a data de entrega** (fica anotado nas observações), **tempo de produção previsto × real**, itens e adicionais, dados da entrega, **recebimentos** (entrada, restante...), **fotos da arte** (referência, rascunhos, arte aprovada), materiais, mensagem pronta no WhatsApp |
 | **Orçamento em PDF** | Documento A4 com a marca do atelier, itens, adicionais, total, condição de pagamento, prazo e arte aprovada; botão para **baixar o PDF** e abrir o WhatsApp da cliente com a mensagem pronta |
 | **Clientes** | Cadastro com WhatsApp, CPF (validado), CEP (preenche o endereço automaticamente pelo ViaCEP), endereço, aniversário, observações e marcação de **cliente recorrente**; histórico e quanto cada cliente deve |
-| **Catálogo** | Produtos com **preço padrão** e **adicionais** (incrementos, ex.: nome em dourado, embalagem para presente) — a Dani cadastra, edita, desativa e exclui |
-| **Estoque** | Materiais controlados por **unidade, peso (kg) ou metragem (m)**, com decimais; preço informado **pelo valor unitário** (calcula o total) **ou pelo valor total** (calcula o unitário); **frete da compra opcional** (dividido pela quantidade e somado ao custo de cada unidade); alertas "comprar" e "esgotado"; entrada (+) e saída (−) |
+| **Catálogo** | Produtos com **ficha de custo** (tempo de produção + materiais), **custo total, preço sugerido, preço aplicado, preço no Pix e markup real**, aviso quando o preço aplicado fica abaixo do sugerido; **adicionais** (incrementos, ex.: nome em dourado) — a Dani cadastra, edita, desativa e exclui |
+| **Mensagens** | Textos prontos do WhatsApp para cada etapa do pedido (orçamento, arte, produção, pronto, entregue, cobrança), para o envio do orçamento em PDF e para o **aniversário**; variáveis como `{nome}`, `{produtos}`, `{total}`, `{data_entrega}` e prévia de como fica |
+| **Precificação** | Salário desejado, dias e horas de trabalho, **custos fixos** (lista editável), % de lucro padrão, % do cartão e **taxa de urgência** (R$ 15,00); mostra mão de obra e custo fixo **por hora e por minuto** (igual à aba "Custos Fixos" da planilha) |
+| **Estoque** | Insumos em **unidade (un), centímetro (cm) ou mililitro (ml)**, com decimais; opção **sem controle de estoque** para itens só de custo (impressão, embalagem média, frete); preço informado **pelo valor unitário** (calcula o total) **ou pelo valor total** (calcula o unitário); **frete da compra opcional** (dividido pela quantidade e somado ao custo de cada unidade); alertas "comprar" e "esgotado"; entrada (+) e saída (−) |
 | **Histórico do estoque** | Todas as entradas e saídas de cada material (cadastro, compra, uso avulso, ajuste, baixa e devolução de pedido), com data, quantidade, saldo, valor e pedido relacionado; filtros por material, tipo e período |
-| **Relatório do mês** | Vendido, recebido, custo dos materiais usados, sobra estimada, ticket médio, recebimentos por forma de pagamento, produtos mais vendidos, melhores clientes, materiais mais usados e gráfico dos últimos 6 meses; pode ser impresso ou salvo em PDF |
+| **Relatório do mês** | Vendido, recebido, custo dos materiais usados, sobra estimada, ticket médio, recebimentos por forma de pagamento, produtos mais vendidos, melhores clientes, materiais mais usados, **horas de produção** (previsto × horas do mês e real × previsto) e gráfico dos últimos 6 meses; pode ser impresso ou salvo em PDF |
 | **Backup** | Backup **automático diário** (banco + fotos) numa pasta escolhida — OneDrive, Google Drive, pendrive ou Documentos; botões **Fazer backup agora**, **Baixar** e **Restaurar**; guarda os últimos 30; aviso no Painel quando falha ou passa de 3 dias sem backup |
 
 ## Regras de pagamento do atelier (aplicadas pelo sistema)
@@ -58,9 +60,44 @@ Para cliente que **não é recorrente**, o sistema também **não deixa cadastra
 | Compras de material | Entradas manuais + quantidade inicial de materiais cadastrados no mês |
 | Ticket médio | Vendido ÷ número de pedidos confirmados |
 
+## Precificação (mesma base da planilha da Dani)
+
+As fórmulas são as mesmas da planilha de precificação que a Dani usava no Excel (abas "Custos Fixos", "Cadastro de Insumos" e "Precificação de Produtos").
+
+**Valores do mês** (tela Precificação):
+
+| Valor | Fórmula | Hoje |
+|---|---|---|
+| Horas trabalhadas/mês | dias × horas por dia | 22 × 8 = 176 h |
+| Mão de obra/minuto | salário desejado ÷ (horas/mês × 60) | 2.000 ÷ 10.560 = R$ 0,1894 |
+| Custo fixo/minuto | soma dos custos fixos ÷ (horas/mês × 60) | 3.654,79 ÷ 10.560 = R$ 0,3461 |
+
+**Valor por unidade do insumo** = valor pago ÷ quantidade comprada (+ frete da compra ÷ quantidade, se tiver).
+
+**Preço de um produto** (ficha de custo no catálogo, para UMA peça):
+
+| Passo | Fórmula |
+|---|---|
+| Salário proporcional | tempo de produção (min) × mão de obra/minuto |
+| Custo fixo proporcional | tempo de produção (min) × custo fixo/minuto |
+| Materiais | soma de (valor por unidade × quantidade utilizada) |
+| **Custo total da peça** | salário proporcional + custo fixo proporcional + materiais |
+| Margem de lucro | custo ÷ (1 − % lucro) − custo |
+| Preço final com lucro (**Pix**) | custo + margem |
+| Preço de venda sugerido (**cartão**) | preço final ÷ (1 − % do cartão) — com 15%: ÷ 0,85 |
+| Markup real | preço aplicado ÷ custo − 1 |
+
+Conferência com a planilha (*ESPECIAL - Planner Literário*: 60 min, materiais R$ 61,22, lucro 30%): custo R$ 93,35 → Pix R$ 133,36 → cartão **R$ 156,89**.
+
+- O **preço aplicado** (o que entra no pedido) é decidido pela Dani: o sistema sugere, mas não muda sozinho quando os custos mudam. O catálogo e a tela de Precificação avisam quando ele fica **abaixo do sugerido**.
+- A quantidade utilizada aceita soma, como na planilha (ex.: `100+48+14+8+8`).
+- **Insumos sem controle de estoque** (impressão, embalagem média, frete) entram no custo, mas não dão baixa nem aparecem como "comprar". Os 163 insumos da planilha da Dani já vêm cadastrados assim (carregados uma única vez no banco); para controlar o estoque de um deles, basta editar e informar a quantidade. Os insumos novos são cadastrados manualmente no Estoque.
+- No pedido, os **materiais da ficha** (quantidade da ficha × quantidade do item) entram sozinhos e são recalculados a cada vez que o pedido é salvo; materiais fora da ficha entram como **extras**. O **tempo previsto** é copiado da ficha; o **tempo real** é anotado nos detalhes do pedido e comparado no relatório do mês.
+- Observação: na planilha, a linha "Salário" também está nos custos fixos, então o salário entra duas vezes (mão de obra + custo fixo). O sistema mantém igual; para mudar, basta remover a linha nos custos fixos.
+
 ## Catálogo e adicionais
 
-- No pedido, o campo **Produto** sugere os produtos do catálogo; ao escolher um, o **preço padrão** é preenchido (pode ser alterado).
+- No pedido, o campo **Produto** sugere os produtos do catálogo; ao escolher um, o **preço aplicado** é preenchido (pode ser alterado) e os materiais da ficha entram no pedido.
 - Cada item pode ter **adicionais do catálogo** (marcar) ou **adicionais avulsos** (escrever descrição e valor). O valor é somado ao preço de **cada unidade**.
 - O pedido guarda uma **cópia** do nome e do preço: mudar ou excluir um produto/adicional do catálogo não altera pedidos já feitos.
 - Produto ou adicional **inativo** some do formulário do pedido, mas continua no cadastro.
@@ -71,6 +108,14 @@ Para cliente que **não é recorrente**, o sistema também **não deixa cadastra
 - Os dados do atelier no orçamento (nome, WhatsApp, Instagram, e-mail, cidade, chave Pix e validade) ficam em `appsettings.json`, na seção `Atelier`.
 - **Fotos da arte**: JPG, PNG, WEBP, GIF ou PDF (até 10 MB cada), marcadas como referência, rascunho, arte aprovada ou outro. A arte aprovada aparece no orçamento.
 - As fotos ficam na pasta `DaniGestao/Arquivos/pedidos/{número do pedido}`, **fora do `wwwroot`** (só abrem com login) e **fora do GitHub** (`.gitignore`). Ao excluir o pedido, a pasta é apagada.
+
+## Mensagens do WhatsApp
+
+- A Dani escreve os textos na tela **Mensagens**. O botão do WhatsApp (no pedido, na lista de pedidos, no orçamento em PDF, no Painel e no cadastro do cliente) abre a conversa com o texto cadastrado, já preenchido com os dados. O envio continua sendo feito por ela, no WhatsApp: o link `wa.me` só abre a conversa com o texto pronto (enviar sozinho exigiria a API paga do WhatsApp Business).
+- A mensagem do pedido muda conforme a etapa; pedido entregue com valor em aberto usa a mensagem de **cobrança**.
+- **Aniversário:** o Painel mostra quem faz aniversário hoje e nos próximos 7 dias, com o botão da mensagem.
+- **Variáveis:** `{nome}`, `{nome_completo}`, `{atelier}`, `{pedido}`, `{produtos}`, `{total}`, `{falta_pagar}`, `{data_entrega}`, `{pix}` e as frases automáticas `{frase_pagamento}`, `{frase_falta_pagar}` e `{frase_entrega}`.
+- Mensagem vazia ou igual ao padrão usa o texto padrão do sistema. Os textos ficam na tabela `MensagensWhatsApp` (entram no backup).
 
 ## Backup (OneDrive ou Google Drive)
 
@@ -97,7 +142,8 @@ O sistema **não se conecta direto à nuvem**. Ele salva o backup numa pasta do 
 
 - **SQLite**: o arquivo `dani-gestao.db` é criado sozinho na pasta `DaniGestao` na primeira execução.
 - Rodando pelo Visual Studio (modo *Development*), o sistema carrega **dados fictícios** de clientes, pedidos e materiais, úteis para os prints do relatório. Para começar vazio, mude `CarregarDadosDeExemplo` para `false` em `appsettings.Development.json` e apague o `dani-gestao.db`.
-- O banco é criado com `EnsureCreated()`. Colunas e tabelas novas de versões mais recentes (CPF, CEP, valor, medida e frete do material, frete do pedido, materiais do pedido, histórico do estoque, catálogo, adicionais e fotos) são acrescentadas automaticamente na inicialização por `DbInicializador.AtualizarEsquema`, **sem apagar os dados**.
+- O banco é criado com `EnsureCreated()`. Colunas e tabelas novas de versões mais recentes (CPF, CEP, valor, medida e frete do material, frete do pedido, materiais do pedido, histórico do estoque, catálogo, adicionais, fotos, precificação e fichas de custo) são acrescentadas automaticamente na inicialização por `DbInicializador.AtualizarEsquema`, **sem apagar os dados**. Materiais antigos em metro viram centímetro (quantidades × 100, valor por unidade ÷ 100) e os de peso viram unidade.
+- Na primeira execução, a precificação já vem com os valores da planilha da Dani (salário R$ 2.000, 22 dias × 8 h, lucro 30%, cartão 15% e os 16 custos fixos, total R$ 3.654,79) e os **163 insumos** da planilha (`Data/InsumosPlanilha.cs`), sem controle de estoque. Isso acontece uma vez só: insumos excluídos depois não voltam.
 
 ## Modelagem de dados
 
@@ -107,28 +153,34 @@ Cliente  (Id, Nome, Telefone, Cpf, Email, Cep, Endereco, Cidade, Aniversario, Re
    │
    │ N
 Pedido   (Id, ClienteId, DataPedido, DataEntrega, FormaEntrega, EnderecoEntrega, ValorFrete,
-          CondicaoPagamento, Status, Observacoes, EstoqueBaixado)
+          CondicaoPagamento, Status, Observacoes, EstoqueBaixado, TempoRealMinutos, TaxaUrgencia)
    │ 1                              │ 1
    │ N                              │ N
 ItemPedido (Id, PedidoId, Produto,  Pagamento (Id, PedidoId, Data, Valor,
-            Quantidade,              Forma, Observacao)
+            ProdutoId,               Forma, Observacao)
+            TempoPrevistoMinutos,
+            Quantidade,
             Personalizacao,
             PrecoUnitario)
 
 ItemAdicional (Id, ItemPedidoId, Descricao, Valor)      → adicionais de cada item (ItemPedido 1 ── N)
 ArquivoPedido (Id, PedidoId, NomeArquivo, NomeOriginal, ContentType, Tamanho, Tipo, Descricao, EnviadoEm)
                                                         → fotos da arte (Pedido 1 ── N)
-Produto (Id, Nome, Categoria, PrecoPadrao, Descricao, Ativo)   → catálogo
+Produto (Id, Nome, Categoria, PrecoPadrao, Descricao, Ativo, TempoProducaoMinutos, PercentualLucro)   → catálogo
+ProdutoMaterial (Id, ProdutoId, MaterialId, Quantidade) → ficha de custo (Produto N ── N Material)
+ConfiguracaoPrecificacao (Id, SalarioDesejado, DiasPorMes, HorasPorDia, PercentualLucroPadrao, PercentualCartao, ValorTaxaUrgencia, InsumosIniciaisCarregados)
+CustoFixo (Id, Descricao, Valor, Observacao)            → custos fixos mensais
+MensagemWhatsApp (Id, Chave, Texto)                     → mensagens prontas (tabela "MensagensWhatsApp")
 AdicionalCatalogo (Id, Nome, Valor, Ativo)                     → catálogo de adicionais (tabela "Adicionais")
 
-Material (Id, Nome, Categoria, TipoMedida, QuantidadeAtual, QuantidadeMinima, ValorUnitario, ValorFrete, FretePorUnidade, Observacoes, AtualizadoEm)
-PedidoMaterial (Id, PedidoId, MaterialId, Quantidade)   → materiais usados em cada pedido (Pedido N ── N Material)
+Material (Id, Nome, Categoria, TipoMedida, ControlaEstoque, QuantidadeAtual, QuantidadeMinima, ValorUnitario, ValorFrete, FretePorUnidade, Observacoes, AtualizadoEm)
+PedidoMaterial (Id, PedidoId, MaterialId, Quantidade, Extra) → materiais usados em cada pedido (da ficha ou extra)
 MovimentacaoEstoque (Id, MaterialId, Data, Tipo, Quantidade, SaldoDepois, ValorUnitario, PedidoId, Observacao)
                                                         → histórico de entradas e saídas (Material 1 ── N)
 Usuario  (Id, Nome, Login, SenhaHash)
 ```
 
-Valores **calculados** (não ficam no banco): preço de cada unidade = preço base + adicionais (fica gravado em `PrecoUnitario`); total do pedido = soma de quantidade × preço dos itens + frete; custo do material = valor unitário + frete da compra ÷ quantidade; valor pago = soma dos pagamentos; falta = total − pago; entrada necessária = depende da condição (100%, 50% ou 0%).
+Valores **calculados** (não ficam no banco): preço de cada unidade = preço base + adicionais (fica gravado em `PrecoUnitario`); total do pedido = soma de quantidade × preço dos itens + frete + taxa de urgência; custo do material = valor unitário + frete da compra ÷ quantidade; valor pago = soma dos pagamentos; falta = total − pago; entrada necessária = depende da condição (100%, 50% ou 0%).
 
 **Status do pedido:** Orçamento → Elaboração de arte → Em produção → Pronto → Entregue (ou Cancelado).
 
@@ -140,13 +192,14 @@ DaniGestao/
 ├── appsettings.json        → conexão do banco e usuário inicial
 ├── Models/                 → Cliente, Pedido, ItemPedido, Pagamento, Material, PedidoMaterial,
 │                             MovimentacaoEstoque, Produto, AdicionalCatalogo, ItemAdicional,
-│                             ArquivoPedido, Usuario, enums e validações (CPF/CEP)
+│                             ArquivoPedido, Usuario, ProdutoMaterial, ConfiguracaoPrecificacao,
+│                             CustoFixo, cálculo do preço (Precificacao.cs), enums e validações
 ├── Data/                   → PapelariaContext (EF Core) e DbInicializador (dados iniciais
 │                             e atualização do banco sem perder dados)
 ├── Servicos/               → SenhaHelper (hash da senha), WhatsApp (links com mensagem pronta),
-│                             HistoricoEstoque (registro das movimentações) e BackupServico
+│                             HistoricoEstoque (registro das movimentações), PrecificacaoDados, MensagensWhatsApp (textos e variáveis) e BackupServico
 │                             (backup/restauração + BackupAutomatico, o backup diário)
-├── Controllers/            → Conta, Painel, Agenda, Pedidos, Clientes, Catalogo, Estoque, Relatorios, Backup
+├── Controllers/            → Conta, Painel, Agenda, Pedidos, Clientes, Catalogo, Estoque, Precificacao, Mensagens, Relatorios, Backup
 ├── Views/                  → telas (Razor + Bootstrap 5)
 ├── Arquivos/               → fotos dos pedidos (criada sozinha, fora do GitHub)
 └── wwwroot/                → css/site.css, css/orcamento.css, js/site.js, js/pedido-form.js

@@ -10,7 +10,7 @@
     var cliente = Model.Cliente;
     var numero = $"{Model.Id:0000}";
     var nomeArquivo = $"Orcamento-{numero}-{WhatsApp.PrimeiroNome(cliente?.Nome ?? "cliente")}.pdf";
-    var mensagem = $"Oi, {WhatsApp.PrimeiroNome(cliente?.Nome ?? "")}! Aqui é a Dani, do Atelier de Papel. Segue o orçamento do seu pedido nº {numero} ({Model.Resumo}), no valor de {Model.ValorTotal.ToString("C")}. Qualquer dúvida é só me chamar!";
+    var mensagem = Mensagens.OrcamentoPdf(Model);
     var whats = WhatsApp.Link(cliente?.Telefone, mensagem);
     var artes = Model.Arquivos.Where(a => a.Tipo == TipoArquivo.ArteAprovada && a.EhImagem).Take(2).ToList();
 
@@ -125,15 +125,25 @@
           }
         </tbody>
         <tfoot>
-          @if (Model.ValorFrete > 0)
+          @if (Model.ValorFrete > 0 || Model.Urgente)
           {
             <tr class="linha-menor">
               <td colspan="3" class="direita">Itens</td>
               <td class="direita">@Model.ValorItens.ToString("C")</td>
             </tr>
+          }
+          @if (Model.ValorFrete > 0)
+          {
             <tr class="linha-menor">
               <td colspan="3" class="direita">Frete</td>
               <td class="direita">@Model.ValorFrete.ToString("C")</td>
+            </tr>
+          }
+          @if (Model.Urgente)
+          {
+            <tr class="linha-menor">
+              <td colspan="3" class="direita">Taxa de urgência</td>
+              <td class="direita">@Model.TaxaUrgencia.ToString("C")</td>
             </tr>
           }
           <tr>

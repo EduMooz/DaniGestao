@@ -56,9 +56,12 @@ public class BackupServico
     private readonly string arquivoConfig;
     private readonly IServiceScopeFactory scopes;
     private readonly ILogger<BackupServico> log;
+    private readonly MensagensWhatsApp mensagens;
 
-    public BackupServico(IConfiguration config, IWebHostEnvironment env, IServiceScopeFactory scopes, ILogger<BackupServico> log)
+    public BackupServico(IConfiguration config, IWebHostEnvironment env, IServiceScopeFactory scopes, ILogger<BackupServico> log,
+                         MensagensWhatsApp mensagens)
     {
+        this.mensagens = mensagens;
         connectionString = config.GetConnectionString("Papelaria") ?? $"Data Source={NomeBanco}";
         pastaSistema = env.ContentRootPath;
         arquivoConfig = Path.Combine(pastaSistema, "backup.json");
@@ -419,6 +422,7 @@ public class BackupServico
             // 5) Um backup antigo pode ser de uma versão anterior: cria as colunas/tabelas novas
             using var scope = scopes.CreateScope();
             DbInicializador.AtualizarEsquema(scope.ServiceProvider.GetRequiredService<PapelariaContext>());
+            mensagens.Recarregar(); // as mensagens do WhatsApp vêm do banco restaurado
             Alterar(c => { c.UltimoErro = null; c.UltimoErroEm = null; });
         }
         finally

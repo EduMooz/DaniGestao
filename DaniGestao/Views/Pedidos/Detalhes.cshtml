@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = $"Pedido #{Model.Id}";
     var proximo = Model.Status.Proximo();
-    var whats = WhatsApp.Link(Model.Cliente?.Telefone, WhatsApp.MensagemPedido(Model));
+    var whats = WhatsApp.Link(Model.Cliente?.Telefone, Mensagens.Pedido(Model));
     var etapaAtual = Array.IndexOf(EnumExtensions.Fluxo, Model.Status);
     var bloqueado = Model.Status == StatusPedido.Orcamento && !Model.PodeIniciarProducao;
 
@@ -13,7 +13,9 @@
 <div class="page-head">
   <div>
     <p class="eyebrow"><a asp-action="Index">Pedidos</a> / #@Model.Id</p>
-    <h1 class="page-title">@Model.Cliente?.Nome <small class="text-muted-ink">· @Model.Resumo</small></h1>
+    <h1 class="page-title">@Model.Cliente?.Nome <small class="text-muted-ink">· @Model.Resumo</small>
+      @if (Model.Urgente) { <span class="selo-urgente"><i class="bi bi-lightning-charge-fill"></i> Urgente</span> }
+    </h1>
   </div>
   <div class="d-flex gap-2 flex-wrap">
     @if (whats is not null && Model.Status != StatusPedido.Cancelado)
@@ -100,19 +102,29 @@ else
             }
           </tbody>
           <tfoot>
-            @if (Model.ValorFrete > 0)
+            @if (Model.ValorFrete > 0 || Model.Urgente)
             {
               <tr>
                 <td colspan="4" class="text-end text-muted-ink">Itens (@Model.QuantidadeItens unidades)</td>
                 <td class="text-end text-nowrap">@Model.ValorItens.ToString("C")</td>
               </tr>
+            }
+            @if (Model.ValorFrete > 0)
+            {
               <tr>
                 <td colspan="4" class="text-end text-muted-ink"><i class="bi bi-truck"></i> Frete</td>
                 <td class="text-end text-nowrap">@Model.ValorFrete.ToString("C")</td>
               </tr>
             }
+            @if (Model.Urgente)
+            {
+              <tr>
+                <td colspan="4" class="text-end text-muted-ink"><i class="bi bi-lightning-charge"></i> Taxa de urgência</td>
+                <td class="text-end text-nowrap">@Model.TaxaUrgencia.ToString("C")</td>
+              </tr>
+            }
             <tr>
-              <td colspan="4" class="text-end">Total @(Model.ValorFrete > 0 ? "" : $"({Model.QuantidadeItens} unidades)")</td>
+              <td colspan="4" class="text-end">Total @(Model.ValorFrete > 0 || Model.Urgente ? "" : $"({Model.QuantidadeItens} unidades)")</td>
               <td class="text-end text-nowrap total-pedido">@Model.ValorTotal.ToString("C")</td>
             </tr>
           </tfoot>
@@ -226,7 +238,7 @@ else
       </div>
       @if (Model.Materiais.Count == 0)
       {
-        <p class="empty-line">Nenhum material informado. <a asp-action="Editar" asp-route-id="@Model.Id">Adicionar materiais</a></p>
+        <p class="empty-line">Nenhum material. Escolha produtos do catálogo com ficha de custo ou <a asp-action="Editar" asp-route-id="@Model.Id">adicione materiais extras</a>.</p>
       }
       else
       {
@@ -242,7 +254,7 @@ else
               </tr>
             </thead>
             <tbody>
-              @foreach (var pm in Model.Materiais.OrderBy(pm => pm.Material?.Nome))
+              @foreach (var pm in Model.Materiais.OrderBy(pm => pm.Material?.Nome).ThenBy(pm => pm.Extra))
               {
                 var m = pm.Material;
                 <tr>
@@ -251,9 +263,10 @@ else
                     {
                       <a asp-controller="Estoque" asp-action="Editar" asp-route-id="@m.Id">@m.Nome</a>
                     }
+                    @if (pm.Extra) { <span class="mini-badge" title="Escolhido à mão, fora da ficha do produto">extra</span> }
                   </td>
                   <td class="text-center text-nowrap">@m?.TipoMedida.Formatar(pm.Quantidade)</td>
-                  <td class="text-center text-nowrap @(m is not null && m.EmFalta ? "falta-pagar" : "text-muted-ink")">@m?.QuantidadeTexto</td>
+                  <td class="text-center text-nowrap @(m is not null && m.EmFalta ? "falta-pagar" : "text-muted-ink")">@(m is null ? "" : m.ControlaEstoque ? m.QuantidadeTexto : "sem controle")</td>
                   <td class="text-end text-nowrap">@(m is null ? "—" : Math.Round((decimal)pm.Quantidade * m.CustoUnitario, 2).ToString("C"))</td>
                 </tr>
               }
@@ -266,7 +279,7 @@ else
               @if (Model.ValorTotal > 0)
               {
                 <tr>
-                  <td colspan="3" class="text-end text-muted-ink">Sobra (itens − materiais @(Model.ValorFrete > 0 ? "— sem o frete" : ""))</td>
+                  <td colspan="3" class="text-end text-muted-ink">@("Sobra (itens − materiais" + (Model.ValorFrete > 0 || Model.Urgente ? ", sem frete e urgência" : "") + ")")</td>
                   <td class="text-end text-nowrap fw-bold">@((Model.ValorItens - custoMateriais).ToString("C"))</td>
                 </tr>
               }
@@ -353,7 +366,7 @@ else
       <p class="mb-2"><span class="mini-badge ms-0">@Model.CondicaoPagamento.Nome()</span> <small class="text-muted-ink">@Model.CondicaoPagamento.Descricao()</small></p>
 
       <ul class="resumo-list">
-        <li><span>Total @(Model.ValorFrete > 0 ? "(com frete)" : "")</span><strong>@Model.ValorTotal.ToString("C")</strong></li>
+        <li><span>Total @(Model.ValorFrete > 0 && Model.Urgente ? "(com frete e urgência)" : Model.ValorFrete > 0 ? "(com frete)" : Model.Urgente ? "(com urgência)" : "")</span><strong>@Model.ValorTotal.ToString("C")</strong></li>
         @if (Model.CondicaoPagamento == CondicaoPagamento.Metade)
         {
           <li><span>Entrada (50%)</span><strong>@Model.EntradaNecessaria.ToString("C")</strong></li>
@@ -412,6 +425,44 @@ else
           <button type="submit" class="btn btn-primaria w-100 mt-3"><i class="bi bi-plus-circle me-1"></i> Registrar pagamento</button>
         </form>
       }
+    </section>
+
+    <!-- Tempo de produção: previsto pela ficha × real -->
+    @{
+        var previsto = Model.TempoPrevistoMinutos;
+        var real = Model.TempoRealMinutos;
+        var diferenca = real.HasValue && previsto > 0 ? (real.Value - previsto) * 100.0 / previsto : (double?)null;
+    }
+    <section class="paper-card mb-4">
+      <h2 class="block-title"><i class="bi bi-hourglass-split"></i> Tempo de produção</h2>
+      <ul class="resumo-list">
+        <li><span>Previsto <small class="d-block text-muted-ink">ficha dos produtos × quantidade</small></span><strong>@(previsto > 0 ? previsto.ComoTempo() : "—")</strong></li>
+        <li><span>Real</span><strong>@(real.HasValue ? real.Value.ComoTempo() : "não anotado")</strong></li>
+        @if (diferenca.HasValue)
+        {
+          <li>
+            <span>Diferença</span>
+            <strong class="@(diferenca > 10 ? "text-atraso" : diferenca < -10 ? "text-success" : "")">
+              @((diferenca > 0 ? "+" : "") + diferenca.Value.ToString("0"))%
+            </strong>
+          </li>
+        }
+      </ul>
+      <form asp-action="RegistrarTempo" asp-route-id="@Model.Id" method="post" class="mt-3">
+        <label class="form-label small mb-1">Quanto tempo levou de verdade?</label>
+        <div class="d-flex gap-2 align-items-center">
+          <div class="input-group">
+            <input type="number" min="0" name="horas" class="form-control text-end" value="@(real.HasValue ? (real.Value / 60).ToString() : "")" placeholder="0" aria-label="Horas">
+            <span class="input-group-text">h</span>
+          </div>
+          <div class="input-group">
+            <input type="number" min="0" max="59" name="minutos" class="form-control text-end" value="@(real.HasValue ? (real.Value % 60).ToString() : "")" placeholder="0" aria-label="Minutos">
+            <span class="input-group-text">min</span>
+          </div>
+          <button type="submit" class="btn btn-outline-ink" title="Salvar tempo real"><i class="bi bi-check-lg"></i></button>
+        </div>
+        <small class="text-muted-ink d-block mt-1">Serve para ver se a produção está levando mais ou menos que o previsto. Deixe em branco para apagar.</small>
+      </form>
     </section>
 
     <!-- Outras ações -->

@@ -9,7 +9,7 @@ namespace DaniGestao.Controllers;
 /// <summary>Controle de estoque dos materiais de produção.</summary>
 public class EstoqueController(PapelariaContext db) : BaseController
 {
-    private const string CamposEditaveis = "Nome,Categoria,TipoMedida,QuantidadeAtual,QuantidadeMinima,ValorUnitario,ModoPreco,ValorTotalInformado,ValorFrete,Observacoes";
+    private const string CamposEditaveis = "Nome,Categoria,TipoMedida,ControlaEstoque,QuantidadeAtual,QuantidadeMinima,ValorUnitario,ModoPreco,ValorTotalInformado,ValorFrete,Observacoes";
 
     // GET /Estoque?busca=papel&emFalta=true&categoria=Fitas
     public async Task<IActionResult> Index(string? busca, bool emFalta = false, string? categoria = null)
@@ -24,14 +24,14 @@ public class EstoqueController(PapelariaContext db) : BaseController
         if (!string.IsNullOrWhiteSpace(categoria))
             consulta = consulta.Where(m => m.Categoria == categoria);
         if (emFalta)
-            consulta = consulta.Where(m => m.QuantidadeAtual <= m.QuantidadeMinima);
+            consulta = consulta.Where(m => m.ControlaEstoque && m.QuantidadeAtual <= m.QuantidadeMinima);
 
         ViewBag.Busca = busca;
         ViewBag.EmFalta = emFalta;
         ViewBag.Categoria = categoria;
         ViewBag.Categorias = await ListarCategorias();
-        ViewBag.TotalEmFalta = await db.Materiais.CountAsync(m => m.QuantidadeAtual <= m.QuantidadeMinima);
-        ViewBag.Esgotados = await db.Materiais.Where(m => m.QuantidadeAtual <= 0).OrderBy(m => m.Nome).Select(m => m.Nome).ToListAsync();
+        ViewBag.TotalEmFalta = await db.Materiais.CountAsync(m => m.ControlaEstoque && m.QuantidadeAtual <= m.QuantidadeMinima);
+        ViewBag.Esgotados = await db.Materiais.Where(m => m.ControlaEstoque && m.QuantidadeAtual <= 0).OrderBy(m => m.Nome).Select(m => m.Nome).ToListAsync();
 
         return View(await consulta.OrderBy(m => m.Categoria).ThenBy(m => m.Nome).ToListAsync());
     }
@@ -40,7 +40,8 @@ public class EstoqueController(PapelariaContext db) : BaseController
     public async Task<IActionResult> Novo()
     {
         ViewBag.Categorias = await ListarCategorias();
-        return View("Form", new Material());
+        // Igual à planilha: informa a quantidade comprada e o valor pago, e o sistema divide (sem arredondar)
+        return View("Form", new Material { ModoPreco = "total" });
     }
 
     [HttpPost]
@@ -54,9 +55,11 @@ public class EstoqueController(PapelariaContext db) : BaseController
         }
 
         material.FretePorUnidade = FretePorUnidade(material.ValorFrete, material.QuantidadeAtual);
+        if (!material.ControlaEstoque) material.QuantidadeMinima = 0;
         material.AtualizadoEm = DateTime.Now;
         db.Materiais.Add(material);
-        HistoricoEstoque.Registrar(db, material, TipoMovimentacao.Cadastro, material.QuantidadeAtual, observacao: "Quantidade inicial");
+        if (material.ControlaEstoque)
+            HistoricoEstoque.Registrar(db, material, TipoMovimentacao.Cadastro, material.QuantidadeAtual, observacao: "Quantidade inicial");
         await db.SaveChangesAsync();
 
         Sucesso($"Material {material.Nome} cadastrado!");
@@ -87,7 +90,8 @@ public class EstoqueController(PapelariaContext db) : BaseController
             return View("Form", dados);
         }
 
-        var quantidadeAntes = material.QuantidadeAtual;
+        // Sem controle de estoque, a quantidade antes não contava como estoque
+        var quantidadeAntes = material.ControlaEstoque ? material.QuantidadeAtual : 0;
 
         // Frete: só recalcula a parte por unidade quando o frete ou o preço mudou (nova compra).
         // Se só a quantidade foi corrigida, mantém o custo que já estava.
@@ -98,13 +102,15 @@ public class EstoqueController(PapelariaContext db) : BaseController
         material.Nome = dados.Nome;
         material.Categoria = dados.Categoria;
         material.TipoMedida = dados.TipoMedida;
+        material.ControlaEstoque = dados.ControlaEstoque;
         material.QuantidadeAtual = dados.QuantidadeAtual;
-        material.QuantidadeMinima = dados.QuantidadeMinima;
+        material.QuantidadeMinima = dados.ControlaEstoque ? dados.QuantidadeMinima : 0;
         material.ValorUnitario = dados.ValorUnitario;
         material.Observacoes = dados.Observacoes;
         material.AtualizadoEm = DateTime.Now;
-        HistoricoEstoque.Registrar(db, material, TipoMovimentacao.Ajuste, material.QuantidadeAtual - quantidadeAntes,
-                                   observacao: "Quantidade corrigida no cadastro");
+        if (material.ControlaEstoque)
+            HistoricoEstoque.Registrar(db, material, TipoMovimentacao.Ajuste, material.QuantidadeAtual - quantidadeAntes,
+                                       observacao: quantidadeAntes == 0 && material.QuantidadeAtual > 0 ? "Quantidade informada no cadastro" : "Quantidade corrigida no cadastro");
         await db.SaveChangesAsync();
 
         Sucesso("Material atualizado.");
@@ -117,6 +123,12 @@ public class EstoqueController(PapelariaContext db) : BaseController
     {
         var material = await db.Materiais.FindAsync(id);
         if (material is null) return NotFound();
+
+        if (!material.ControlaEstoque)
+        {
+            Aviso($"{material.Nome} está sem controle de estoque. Para lançar entradas e saídas, marque \"Controlar quantidade no estoque\" no cadastro.");
+            return VoltarPara(returnUrl, nameof(Index));
+        }
 
         if (quantidade != 0)
         {
@@ -150,6 +162,12 @@ public class EstoqueController(PapelariaContext db) : BaseController
         if (await db.PedidoMateriais.AnyAsync(pm => pm.MaterialId == id))
         {
             Erro($"{material.Nome} está na lista de materiais de algum pedido e não pode ser excluído.");
+            return RedirectToAction(nameof(Editar), new { id });
+        }
+        var produtos = await db.ProdutoMateriais.Where(pm => pm.MaterialId == id).Select(pm => pm.Produto!.Nome).Distinct().ToListAsync();
+        if (produtos.Count > 0)
+        {
+            Erro($"{material.Nome} está na ficha de custo de: {string.Join(", ", produtos)}. Tire da ficha antes de excluir.");
             return RedirectToAction(nameof(Editar), new { id });
         }
 
@@ -198,19 +216,20 @@ public class EstoqueController(PapelariaContext db) : BaseController
         if (material.ModoPreco != "total") return;
 
         if (material.ValorTotalInformado is null)
-            ModelState.AddModelError(nameof(Material.ValorTotalInformado), "Informe o valor total.");
+            ModelState.AddModelError(nameof(Material.ValorTotalInformado), "Informe o valor pago.");
         else if (material.QuantidadeAtual <= 0)
-            ModelState.AddModelError(nameof(Material.ValorTotalInformado), "Para calcular pelo valor total, a quantidade precisa ser maior que 0.");
+            ModelState.AddModelError(nameof(Material.ValorTotalInformado), "Para calcular pelo valor pago, a quantidade precisa ser maior que 0.");
         else
         {
-            material.ValorUnitario = Math.Round(material.ValorTotalInformado.Value / (decimal)material.QuantidadeAtual, 4);
+            // 6 casas: em centímetro o valor fica bem pequeno (ex.: fita de cetim R$ 0,001399/cm)
+            material.ValorUnitario = Math.Round(material.ValorTotalInformado.Value / (decimal)material.QuantidadeAtual, 6);
             ModelState.Remove(nameof(Material.ValorUnitario)); // o valor digitado na tela foi substituído pelo cálculo
         }
     }
 
     /// <summary>Frete ÷ quantidade (parte do frete em cada unidade). Sem frete = 0.</summary>
     private static decimal FretePorUnidade(decimal? frete, double quantidade) =>
-        frete > 0 && quantidade > 0 ? Math.Round(frete.Value / (decimal)quantidade, 4) : 0;
+        frete > 0 && quantidade > 0 ? Math.Round(frete.Value / (decimal)quantidade, 6) : 0;
 
     private async Task<List<string>> ListarCategorias()
     {
@@ -221,7 +240,7 @@ public class EstoqueController(PapelariaContext db) : BaseController
             .ToListAsync();
 
         // Sugestões iniciais + as que a Dani já usou
-        string[] sugestoes = ["Papelão", "Papel", "Ilhós", "Elástico", "Wire-o", "Embalagens"];
+        string[] sugestoes = ["Papel", "Fitas", "Ilhós", "Elástico", "Wire-o", "Embalagens", "Ferragens", "Impressão", "Laminação", "Outros custos"];
         return sugestoes.Union(usadas).OrderBy(c => c).ToList();
     }
 }

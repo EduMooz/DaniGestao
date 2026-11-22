@@ -3,15 +3,18 @@
     ViewData["Title"] = "Catálogo";
     var busca = ViewBag.Busca as string;
     var adicionais = ViewBag.Adicionais as List<AdicionalCatalogo> ?? new List<AdicionalCatalogo>();
+    var calculos = ViewBag.Calculos as Dictionary<int, CalculoPreco> ?? new Dictionary<int, CalculoPreco>();
+    var percentualCartao = ViewBag.PercentualCartao as decimal? ?? 0m;
 }
 
 <div class="page-head">
   <div>
     <p class="eyebrow">Produtos e preços</p>
     <h1 class="page-title">Catálogo <span class="count">@Model.Count</span></h1>
-    <p class="text-muted-ink mb-0 mt-1">Ao escolher um produto no pedido, o preço padrão já vem preenchido. Os adicionais são somados ao preço do item.</p>
+    <p class="text-muted-ink mb-0 mt-1">Cada produto tem a ficha de custo (tempo + materiais). No pedido, o preço aplicado já vem preenchido e os materiais da ficha entram sozinhos.</p>
   </div>
   <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-ink" asp-controller="Precificacao" asp-action="Index"><i class="bi bi-calculator me-1"></i> Precificação</a>
     <a class="btn btn-outline-ink" asp-action="NovoAdicional"><i class="bi bi-plus-circle me-1"></i> Novo adicional</a>
     <a class="btn btn-primaria" asp-action="NovoProduto"><i class="bi bi-plus-lg me-1"></i> Novo produto</a>
   </div>
@@ -45,22 +48,37 @@
             <thead>
               <tr>
                 <th>Produto</th>
-                <th>Categoria</th>
-                <th class="text-end">Preço padrão</th>
+                <th class="text-end d-none d-lg-table-cell">Tempo</th>
+                <th class="text-end">Custo</th>
+                <th class="text-end d-none d-md-table-cell">Sugerido</th>
+                <th class="text-end">Aplicado</th>
+                <th class="text-end d-none d-lg-table-cell" title="(preço aplicado ÷ custo) − 1">Markup</th>
                 <th class="text-end"></th>
               </tr>
             </thead>
             <tbody>
               @foreach (var p in Model)
               {
+                var calc = calculos.GetValueOrDefault(p.Id);
+                var sugerido = calc is null ? 0 : Math.Round(calc.PrecoSugerido, 2);
+                var temFicha = p.TempoProducaoMinutos > 0 || p.Materiais.Count > 0;
+                var abaixo = temFicha && p.PrecoPadrao < sugerido;
                 <tr class="@(p.Ativo ? "" : "linha-cancelada")">
                   <td>
                     <span class="fw-bold">@p.Nome</span>
                     @if (!p.Ativo) { <span class="mini-badge">inativo</span> }
-                    @if (!string.IsNullOrWhiteSpace(p.Descricao)) { <small class="d-block text-muted-ink">@p.Descricao</small> }
+                    @if (!temFicha) { <span class="mini-badge" title="Sem tempo e sem materiais: o sistema não consegue sugerir o preço">sem ficha</span> }
+                    <small class="d-block text-muted-ink">@(string.Join(" · ", new[] { p.Categoria, p.Descricao }.Where(x => !string.IsNullOrWhiteSpace(x))))</small>
                   </td>
-                  <td>@p.Categoria</td>
-                  <td class="text-end text-nowrap fw-bold">@p.PrecoPadrao.ToString("C")</td>
+                  <td class="text-end text-nowrap d-none d-lg-table-cell">@(p.TempoProducaoMinutos > 0 ? p.TempoProducaoMinutos.ComoTempo() : "—")</td>
+                  <td class="text-end text-nowrap">@(temFicha && calc is not null ? calc.CustoTotal.ToString("C") : "—")</td>
+                  <td class="text-end text-nowrap d-none d-md-table-cell">@(temFicha ? sugerido.ToString("C") : "—")</td>
+                  <td class="text-end text-nowrap">
+                    <strong class="@(abaixo ? "text-atraso" : "")">@p.PrecoPadrao.ToString("C")</strong>
+                    @if (abaixo) { <small class="d-block text-atraso" title="Preço aplicado menor que o sugerido pelos custos de hoje"><i class="bi bi-arrow-down-circle"></i> abaixo do sugerido</small> }
+                    else if (percentualCartao > 0) { <small class="d-block text-muted-ink">Pix @((p.PrecoPadrao * (1 - percentualCartao / 100m)).ToString("C"))</small> }
+                  </td>
+                  <td class="text-end text-nowrap d-none d-lg-table-cell">@(temFicha && calc is not null && calc.CustoTotal > 0 ? (calc.MarkupReal(p.PrecoPadrao) * 100).ToString("0") + "%" : "—")</td>
                   <td class="text-end text-nowrap">
                     <a class="btn btn-icon-round btn-sm" asp-action="EditarProduto" asp-route-id="@p.Id" title="Editar"><i class="bi bi-pencil"></i></a>
                     <form asp-action="ExcluirProduto" asp-route-id="@p.Id" method="post" class="d-inline"

@@ -4,6 +4,11 @@
     ViewData["Title"] = editando ? "Editar produto" : "Novo produto";
     var acao = editando ? "EditarProduto" : "NovoProduto";
     var categorias = ViewBag.Categorias as List<string> ?? new List<string>();
+    var materiais = ViewBag.Materiais as List<Material> ?? new List<Material>();
+    var parametros = ViewBag.Parametros as ParametrosPreco ?? new ParametrosPreco();
+    var ptBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var gruposMateriais = materiais.GroupBy(m => string.IsNullOrWhiteSpace(m.Categoria) ? "Sem categoria" : m.Categoria!).ToList();
 }
 
 <div class="page-head">
@@ -11,48 +16,210 @@
     <p class="eyebrow"><a asp-action="Index">Catálogo</a></p>
     <h1 class="page-title">@(editando ? "Editar" : "Novo") <em>produto</em></h1>
   </div>
+  <a class="btn btn-link" asp-controller="Precificacao" asp-action="Index"><i class="bi bi-calculator"></i> Custos fixos e horas</a>
 </div>
 
-<form asp-action="@acao" asp-route-id="@(editando ? Model.Id.ToString() : null)" method="post" class="paper-card form-papel form-largura" novalidate>
+<form asp-action="@acao" asp-route-id="@(editando ? Model.Id.ToString() : null)" method="post" class="form-papel" id="formProduto" novalidate
+      data-novo="@(editando ? "false" : "true")"
+      data-mao-minuto="@parametros.MaoDeObraMinuto.ToString(inv)"
+      data-fixo-minuto="@parametros.CustoFixoMinuto.ToString(inv)"
+      data-cartao="@parametros.PercentualCartao.ToString(inv)">
   <div asp-validation-summary="ModelOnly" class="alert alert-papel alert-erro"></div>
 
-  <div class="row g-3">
-    <div class="col-md-7">
-      <label asp-for="Nome" class="form-label"></label>
-      <input asp-for="Nome" class="form-control" placeholder="Ex.: Planner Permanente" autofocus>
-      <span asp-validation-for="Nome" class="text-danger small"></span>
+  <div class="row g-4">
+    <div class="col-xl-8">
+      <!-- Produto -->
+      <section class="paper-card mb-4">
+        <h2 class="block-title"><span class="passo">1</span> Produto</h2>
+        <div class="row g-3">
+          <div class="col-md-7">
+            <label asp-for="Nome" class="form-label"></label>
+            <input asp-for="Nome" class="form-control" placeholder="Ex.: ESPECIAL - Planner Literário" autofocus>
+            <span asp-validation-for="Nome" class="text-danger small"></span>
+          </div>
+          <div class="col-md-5">
+            <label asp-for="Categoria" class="form-label"></label> <small class="text-muted-ink">(opcional)</small>
+            <input asp-for="Categoria" class="form-control" list="categoriasProduto" placeholder="Planners, Casamento, Cadernos...">
+            <datalist id="categoriasProduto">
+              @foreach (var c in categorias) { <option value="@c"></option> }
+            </datalist>
+            <span asp-validation-for="Categoria" class="text-danger small"></span>
+          </div>
+          <div class="col-12">
+            <label asp-for="Descricao" class="form-label"></label> <small class="text-muted-ink">(opcional)</small>
+            <input asp-for="Descricao" class="form-control" placeholder="Ex.: capa dura, wire-o, 200 páginas">
+            <span asp-validation-for="Descricao" class="text-danger small"></span>
+          </div>
+          <div class="col-12">
+            <div class="form-check form-switch">
+              <input asp-for="Ativo" class="form-check-input" role="switch">
+              <label asp-for="Ativo" class="form-check-label"></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Ficha de custo -->
+      <section class="paper-card mb-4">
+        <h2 class="block-title"><span class="passo">2</span> Ficha de custo <small class="text-muted-ink fw-normal">(uma peça)</small></h2>
+        <div class="row g-3 mb-3">
+          <div class="col-6 col-md-4">
+            <label asp-for="TempoProducaoMinutos" class="form-label"></label>
+            <div class="input-group">
+              <input asp-for="TempoProducaoMinutos" class="form-control text-end" type="number" min="0" id="campoTempo">
+              <span class="input-group-text">min</span>
+            </div>
+            <small class="text-muted-ink" id="tempoTexto"></small>
+            <span asp-validation-for="TempoProducaoMinutos" class="text-danger small d-block"></span>
+          </div>
+          <div class="col-6 col-md-4">
+            <label asp-for="PercentualLucro" class="form-label"></label>
+            <div class="input-group">
+              <input name="PercentualLucro" id="campoLucro" value="@Model.PercentualLucro.ToString("0.##", ptBR)" class="form-control text-end" type="text" inputmode="decimal" data-decimal>
+              <span class="input-group-text">%</span>
+            </div>
+            <span asp-validation-for="PercentualLucro" class="text-danger small d-block"></span>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="form-label mb-0">Materiais utilizados</span>
+          <button type="button" class="btn btn-outline-ink btn-sm" id="btnAddMaterialFicha"><i class="bi bi-plus-lg me-1"></i> Adicionar material</button>
+        </div>
+
+        @if (materiais.Count == 0)
+        {
+          <p class="empty-line">Nenhum material cadastrado. <a asp-controller="Estoque" asp-action="Novo">Cadastre os insumos no Estoque</a>.</p>
+        }
+        else
+        {
+          <div class="table-responsive">
+            <table class="table table-materiais align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Material</th>
+                  <th style="width: 20%">Qtd. utilizada</th>
+                  <th class="text-end d-none d-md-table-cell" style="width: 16%">Custo</th>
+                  <th class="text-end" style="width: 16%">Custo qtd.</th>
+                  <th style="width: 44px"></th>
+                </tr>
+              </thead>
+              <tbody id="fichaMateriais">
+                @foreach (var pm in Model.Materiais)
+                {
+                  <tr class="ficha-linha">
+                    <td>
+                      <select class="form-select" data-campo-ficha="MaterialId">
+                        <option value="0">Escolha o material...</option>
+                        @foreach (var grupo in gruposMateriais)
+                        {
+                          <optgroup label="@grupo.Key">
+                            @foreach (var m in grupo)
+                            {
+                              if (m.Id == pm.MaterialId)
+                              {
+                                <option value="@m.Id" data-custo="@m.CustoUnitario.ToString(inv)" data-sigla="@m.Sigla" selected>@m.Nome</option>
+                              }
+                              else
+                              {
+                                <option value="@m.Id" data-custo="@m.CustoUnitario.ToString(inv)" data-sigla="@m.Sigla">@m.Nome</option>
+                              }
+                            }
+                          </optgroup>
+                        }
+                      </select>
+                    </td>
+                    <td>
+                      <div class="input-group">
+                        <input type="text" inputmode="decimal" class="form-control text-end" data-campo-ficha="Quantidade" data-decimal
+                               value="@pm.Quantidade.ToString("0.####", ptBR)" placeholder="0" title="Aceita soma, ex.: 100+48+14">
+                        <span class="input-group-text" data-ficha-sigla>un</span>
+                      </div>
+                    </td>
+                    <td class="text-end text-nowrap d-none d-md-table-cell"><small data-ficha-custo>—</small></td>
+                    <td class="text-end text-nowrap fw-bold" data-ficha-total>—</td>
+                    <td><button type="button" class="btn btn-icon-round btn-sm" data-remover-ficha title="Remover"><i class="bi bi-trash"></i></button></td>
+                  </tr>
+                }
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="3" class="text-end text-muted-ink d-none d-md-table-cell">Total dos materiais</td>
+                  <td colspan="2" class="text-end text-muted-ink d-md-none">Total</td>
+                  <td class="text-end fw-bold text-nowrap" id="totalMateriais">R$ 0,00</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <p class="text-muted-ink small mt-2 mb-0"><i class="bi bi-info-circle"></i> A quantidade aceita soma (ex.: <strong>100+48+14+8+8</strong> folhas). O custo é o valor por unidade do Estoque (com o frete da compra, se tiver).</p>
+        }
+      </section>
     </div>
-    <div class="col-md-5">
-      <label asp-for="Categoria" class="form-label"></label> <small class="text-muted-ink">(opcional)</small>
-      <input asp-for="Categoria" class="form-control" list="categoriasProduto" placeholder="Planners, Agendas, Cadernos...">
-      <datalist id="categoriasProduto">
-        @foreach (var c in categorias) { <option value="@c"></option> }
-      </datalist>
-      <span asp-validation-for="Categoria" class="text-danger small"></span>
-    </div>
-    <div class="col-md-4">
-      <label asp-for="PrecoPadrao" class="form-label"></label>
-      <input asp-for="PrecoPadrao" class="form-control text-end" type="text" inputmode="decimal" placeholder="0,00" data-dinheiro>
-      <span asp-validation-for="PrecoPadrao" class="text-danger small"></span>
-    </div>
-    <div class="col-md-8">
-      <label asp-for="Descricao" class="form-label"></label> <small class="text-muted-ink">(opcional)</small>
-      <input asp-for="Descricao" class="form-control" placeholder="Ex.: capa dura, wire-o, 200 páginas">
-      <span asp-validation-for="Descricao" class="text-danger small"></span>
-    </div>
-    <div class="col-12">
-      <div class="form-check form-switch">
-        <input asp-for="Ativo" class="form-check-input" role="switch">
-        <label asp-for="Ativo" class="form-check-label"></label>
+
+    <!-- Preço -->
+    <div class="col-xl-4">
+      <div class="sticky-xl">
+        <section class="paper-card mb-4 painel-preco">
+          <h2 class="block-title"><span class="passo">3</span> Preço</h2>
+          <ul class="resumo-list">
+            <li><span>Salário proporcional <small class="d-block text-muted-ink" id="detSalario"></small></span><strong id="vSalario">—</strong></li>
+            <li><span>Custo fixo proporcional <small class="d-block text-muted-ink" id="detFixo"></small></span><strong id="vFixo">—</strong></li>
+            <li><span>Materiais</span><strong id="vMateriais">—</strong></li>
+            <li class="destaque"><span>Custo total da peça</span><strong id="vCusto">—</strong></li>
+            <li><span>Margem de lucro <small class="text-muted-ink" id="detLucro"></small></span><strong id="vMargem">—</strong></li>
+            <li><span>Preço final com lucro <small class="d-block text-muted-ink">no Pix</small></span><strong id="vFinal">—</strong></li>
+            <li class="destaque"><span>Preço de venda sugerido <small class="d-block text-muted-ink" id="detCartao"></small></span><strong id="vSugerido">—</strong></li>
+          </ul>
+
+          <label asp-for="PrecoPadrao" class="form-label mt-3"></label>
+          <div class="input-group">
+            <input name="PrecoPadrao" id="campoPreco" value="@Model.PrecoPadrao.ToString("0.00", ptBR)" class="form-control text-end fw-bold" type="text" inputmode="decimal" placeholder="0,00" data-dinheiro>
+            <button type="button" class="btn btn-outline-ink" id="btnUsarSugerido" title="Usar o preço sugerido">Usar sugerido</button>
+          </div>
+          <span asp-validation-for="PrecoPadrao" class="text-danger small d-block"></span>
+          <small class="d-block mt-1" id="infoAplicado"></small>
+          <small class="text-muted-ink d-block mt-2">É o preço que entra no pedido. Ele não muda sozinho quando os custos mudam: o catálogo avisa quando ficar abaixo do sugerido.</small>
+        </section>
+
+        <div class="d-grid gap-2">
+          <button type="submit" class="btn btn-primaria btn-lg"><i class="bi bi-check-lg me-1"></i> Salvar produto</button>
+          <a class="btn btn-link" asp-action="Index">Cancelar</a>
+        </div>
       </div>
-      <small class="text-muted-ink">Desmarque para esconder do formulário do pedido sem excluir (ex.: produto sazonal).</small>
     </div>
-  </div>
-
-  <p class="text-muted-ink small mt-3 mb-0"><i class="bi bi-info-circle"></i> Mudar o preço aqui não altera os pedidos já feitos: cada pedido guarda o preço da época.</p>
-
-  <div class="form-actions">
-    <button type="submit" class="btn btn-primaria"><i class="bi bi-check-lg me-1"></i> Salvar</button>
-    <a class="btn btn-link" asp-action="Index">Cancelar</a>
   </div>
 </form>
+
+<!-- Modelo de linha da ficha -->
+<template id="modeloFicha">
+  <tr class="ficha-linha">
+    <td>
+      <select class="form-select" data-campo-ficha="MaterialId">
+        <option value="0">Escolha o material...</option>
+        @foreach (var grupo in gruposMateriais)
+        {
+          <optgroup label="@grupo.Key">
+            @foreach (var m in grupo)
+            {
+              <option value="@m.Id" data-custo="@m.CustoUnitario.ToString(inv)" data-sigla="@m.Sigla">@m.Nome</option>
+            }
+          </optgroup>
+        }
+      </select>
+    </td>
+    <td>
+      <div class="input-group">
+        <input type="text" inputmode="decimal" class="form-control text-end" data-campo-ficha="Quantidade" data-decimal placeholder="0" title="Aceita soma, ex.: 100+48+14">
+        <span class="input-group-text" data-ficha-sigla>un</span>
+      </div>
+    </td>
+    <td class="text-end text-nowrap d-none d-md-table-cell"><small data-ficha-custo>—</small></td>
+    <td class="text-end text-nowrap fw-bold" data-ficha-total>—</td>
+    <td><button type="button" class="btn btn-icon-round btn-sm" data-remover-ficha title="Remover"><i class="bi bi-trash"></i></button></td>
+  </tr>
+</template>
+
+@section Scripts {
+  <script src="/js/produto-form.js" asp-append-version="true"></script>
+}
