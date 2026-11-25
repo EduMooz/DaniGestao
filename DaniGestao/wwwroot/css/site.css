@@ -696,3 +696,11 @@ body { background-image: radial-gradient(rgba(120, 72, 144, .09) 1px, transparen
 .lista-simples a.btn-icon-round { display: inline-grid; place-items: center; place-content: center; flex: 0 0 auto; gap: 0; padding: 0; }
 .aniversario-hoje { background: #FBE3EE; border-radius: 12px; }
 .btn-whats-hoje { background: #25D366; border-color: #25D366; color: #fff; }
+
+/* ---------- Logo da Dani ---------- */
+.brand-logo { display: block; height: auto; max-width: 100%; }
+.app-sidebar .brand { flex-direction: column; align-items: flex-start; gap: .35rem; }
+.app-sidebar .brand-logo { width: 200px; }
+.brand-sub { font-family: var(--font-hand); font-size: 1.05rem; color: #F3D9FA; padding-left: 2px; }
+.app-topbar .brand-logo { width: 150px; }
+.login-logo { display: block; width: 280px; max-width: 100%; height: auto; margin: 0 auto; }

@@ -1,12 +1,39 @@
 using System.Globalization;
 using DaniGestao.Data;
+using DaniGestao.Desktop;
 using DaniGestao.Servicos;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
+// ---------- Programa (janela própria) ou navegador ----------
+// Padrão: abre como programa, numa janela. Com "--navegador" (perfil "Navegador" do Visual Studio), abre no navegador como antes.
+var modoNavegador = args.Contains("--navegador");
+Mutex? instanciaUnica = null;
+if (!modoNavegador)
+{
+    // Uma cópia só aberta por vez
+    instanciaUnica = new Mutex(true, @"Local\DaniGestao", out var primeiraInstancia);
+    if (!primeiraInstancia)
+    {
+        JanelaPrincipal.AvisarJaAberto(); // já tem um aberto: não liga dois sistemas no mesmo banco
+        return;
+    }
+
+    // Fora do Visual Studio (programa instalado): banco, fotos e backup.json ficam na pasta do programa,
+    // mesmo quando aberto por um atalho
+    if (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") is null)
+        Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+}
+
 var builder = WebApplication.CreateBuilder(args);
+
+// Programa: o sistema roda numa porta livre, acessível só por este computador
+if (!modoNavegador)
+    builder.WebHost.UseUrls("http://127.0.0.1:0");
 
 // ---------- MVC + mensagens de validação em português ----------
 builder.Services.AddControllersWithViews(options =>
@@ -68,10 +95,12 @@ using (var scope = app.Services.CreateScope())
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Conta/Erro");
-    app.UseHsts();
+    if (modoNavegador) app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+// No programa a conexão é interna (127.0.0.1), sem HTTPS
+if (modoNavegador)
+    app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 
@@ -83,4 +112,15 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Painel}/{action=Index}/{id?}");
 
-app.Run();
+if (modoNavegador)
+{
+    app.Run();
+    return;
+}
+
+// ---------- Programa: liga o sistema, abre a janela e desliga quando a janela fechar ----------
+await app.StartAsync();
+var endereco = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+JanelaPrincipal.Executar(endereco);
+await app.StopAsync();
+GC.KeepAlive(instanciaUnica); // mantém a trava de "uma cópia só" até o programa fechar

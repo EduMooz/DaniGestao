@@ -1,12 +1,13 @@
 # Dani Daoud • Gestão do Atelier
 
 Sistema de gestão **interno**, só para a Dani, que substitui o papel, as listas do WhatsApp e a lousa.
-Foi feito em ASP.NET Core MVC (.NET 10) com banco SQLite e pensado para uso no **computador**.
+Foi feito em ASP.NET Core MVC (.NET 10) com banco SQLite e roda como **programa para Windows** (janela própria com WebView2).
 
 ## Tecnologias
 
 - ASP.NET Core MVC (.NET 10) com Razor Views
 - Entity Framework Core + SQLite
+- WinForms + WebView2 (janela do programa no Windows)
 - Bootstrap 5 e Bootstrap Icons
 - Chart.js (gráfico do relatório), html2pdf.js (orçamento em PDF) e ViaCEP (busca de endereço pelo CEP)
 
@@ -128,15 +129,39 @@ O sistema **não se conecta direto à nuvem**. Ele salva o backup numa pasta do 
 - **Restaurar:** de um backup da lista ou de um `.zip` enviado (computador novo). O sistema confere se o arquivo é mesmo um backup, **guarda o estado atual antes** (`...-antes-de-restaurar.zip`), copia o banco com a API de backup do SQLite, troca as fotos e atualiza o banco se o backup for de uma versão anterior.
 - **Aviso no Painel:** quando a última tentativa falhou (pasta não existe, pendrive desconectado...) ou quando passa de 3 dias sem backup.
 
+## Programa para Windows (janela própria)
+
+O sistema abre como um **programa**: uma janela "Dani Gestão", com ícone na barra de tarefas, sem navegador e sem barra de endereço.
+
+- A janela usa o **WebView2** (motor do Microsoft Edge, já instalado no Windows 10 e 11) para mostrar as telas. O servidor do sistema roda **dentro do próprio programa**, numa porta livre de `127.0.0.1` (só o próprio computador acessa). Fechar a janela desliga o sistema.
+- Só abre **uma cópia** por vez (abrir de novo mostra um aviso).
+- Links de fora (WhatsApp, Instagram, e-mail) abrem no navegador/aplicativo do computador. Links do sistema que abrem em outra aba (orçamento em PDF, fotos da arte) abrem numa janela extra do programa, com o mesmo login.
+- Imprimir (Ctrl+P), procurar (Ctrl+F), zoom (Ctrl + roda do mouse), baixar arquivos e escolher fotos funcionam como no Edge.
+- Os dados do WebView2 (login lembrado) ficam em `%LocalAppData%\DaniGestao`. O banco, as fotos e o `backup.json` ficam na pasta do programa.
+- Sem o WebView2 (raro), o sistema abre no navegador e a janela fica aberta só para mantê-lo ligado.
+- Código: `Desktop/JanelaPrincipal.cs` (janelas) e o final do `Program.cs` (liga o sistema, abre a janela e desliga ao fechar).
+
+### Publicar e instalar no computador da Dani
+
+1. No Visual Studio: botão direito no projeto → **Publicar** → **Pasta** → em configurações: **Release**, **win-x64**, **Autossuficiente**. Pelo terminal:
+   ```
+   dotnet publish DaniGestao -c Release -r win-x64 --self-contained true -o C:\Publicar\DaniGestao
+   ```
+2. Copie a pasta para o computador dela (ex.: `C:\DaniGestao`).
+3. Clique com o botão direito em **`DaniGestao.exe`** → **Enviar para → Área de trabalho (criar atalho)**. Pronto: é só abrir pelo atalho.
+4. Para atualizar: publique de novo e copie por cima, **sem apagar** o `dani-gestao.db`, a pasta `Arquivos` e o `backup.json` (são os dados dela).
+
 ## Como rodar (Visual Studio)
 
 1. Abra **`DaniGestao.sln`**.
-2. Aguarde o Visual Studio restaurar o pacote NuGet `Microsoft.EntityFrameworkCore.Sqlite`.
-3. Aperte **F5**. O sistema abre em `https://localhost:7180` direto na tela de login.
+2. Aguarde o Visual Studio restaurar os pacotes NuGet (`Microsoft.EntityFrameworkCore.Sqlite` e `Microsoft.Web.WebView2`).
+3. Aperte **F5**. Há dois perfis de execução (lista ao lado do botão ▶):
+   - **Programa (janela)** — padrão: abre a janela do programa.
+   - **Navegador** — abre no navegador em `https://localhost:7180`, como antes (útil para usar as ferramentas do navegador).
 
 **Login inicial:** usuário `dani` e senha `papelaria123`. Troque a senha em **Alterar senha**, no menu.
 
-> Pelo terminal: `cd DaniGestao` e depois `dotnet run`.
+> Pelo terminal: `cd DaniGestao` e depois `dotnet run` (janela) ou `dotnet run -- --navegador` (navegador).
 
 ## Banco de dados
 
@@ -200,6 +225,7 @@ DaniGestao/
 │                             HistoricoEstoque (registro das movimentações), PrecificacaoDados, MensagensWhatsApp (textos e variáveis) e BackupServico
 │                             (backup/restauração + BackupAutomatico, o backup diário)
 ├── Controllers/            → Conta, Painel, Agenda, Pedidos, Clientes, Catalogo, Estoque, Precificacao, Mensagens, Relatorios, Backup
+├── Desktop/                → janela do programa (WinForms + WebView2) e ícone dani.ico
 ├── Views/                  → telas (Razor + Bootstrap 5)
 ├── Arquivos/               → fotos dos pedidos (criada sozinha, fora do GitHub)
 └── wwwroot/                → css/site.css, css/orcamento.css, js/site.js, js/pedido-form.js

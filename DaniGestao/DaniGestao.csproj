@@ -1,15 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- Windows: o sistema abre numa janela própria (WinForms + WebView2), como um programa -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>DaniGestao</RootNamespace>
+    <AssemblyName>DaniGestao</AssemblyName>
+    <Product>Dani Gestão</Product>
+    <ApplicationIcon>Desktop\dani.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Banco de dados SQLite (um arquivo papelaria.db, sem instalar nada) -->
+    <!-- O WinForms não entra nos "using" automáticos, para não misturar nomes com o ASP.NET (ex.: View, Timer) -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Banco de dados SQLite (um arquivo dani-gestao.db, sem instalar nada) -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.0" />
+    <!-- Janela do programa: motor do Microsoft Edge (já vem no Windows 10 e 11) -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
 
 </Project>
