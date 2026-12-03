@@ -9,7 +9,7 @@
     var validoAte = emissao.AddDays(validadeDias);
     var cliente = Model.Cliente;
     var numero = $"{Model.Id:0000}";
-    var nomeArquivo = $"Orcamento-{numero}-{WhatsApp.PrimeiroNome(cliente?.Nome ?? "cliente")}.pdf";
+    var nomeArquivo = DaniGestao.Controllers.PedidosController.NomeArquivoOrcamento(Model);
     var mensagem = Mensagens.OrcamentoPdf(Model);
     var whats = WhatsApp.Link(cliente?.Telefone, mensagem);
     var artes = Model.Arquivos.Where(a => a.Tipo == TipoArquivo.ArteAprovada && a.EhImagem).Take(2).ToList();
@@ -18,7 +18,7 @@
     {
         CondicaoPagamento.Antecipado => $"Pagamento antecipado: {Model.ValorTotal.ToString("C")} antes de iniciar a produção (itens personalizados).",
         CondicaoPagamento.Metade => $"Entrada de {Model.EntradaNecessaria.ToString("C")} (50%) para iniciar e {(Model.ValorTotal - Model.EntradaNecessaria).ToString("C")} na entrega.",
-        _ => "Pagamento após a entrega (cliente recorrente)."
+        _ => "Pagamento após a entrega (cliente fiel)."
     };
 }
 <!DOCTYPE html>
@@ -44,20 +44,24 @@
     <button type="button" class="acao" id="btnCompartilhar" hidden><i class="bi bi-share"></i> Compartilhar PDF</button>
     @if (whats is not null)
     {
-      <a href="@whats" target="_blank" rel="noopener" class="acao whats" id="btnWhats"><i class="bi bi-whatsapp"></i> Abrir WhatsApp da cliente</a>
+      <button type="button" class="acao whats" id="btnWhats" data-url="@Url.Action("EnviarOrcamentoWhatsApp", new { id = Model.Id })" data-link="@whats">
+        <i class="bi bi-whatsapp"></i> Enviar no WhatsApp com PDF
+      </button>
     }
     <button type="button" class="acao secundaria" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
   </div>
-  <p class="dica-acoes">
-    <i class="bi bi-info-circle"></i> Clique em <strong>Baixar PDF</strong>, depois em <strong>Abrir WhatsApp da cliente</strong> e anexe o arquivo (clipe <i class="bi bi-paperclip"></i> → Documento).
-    A mensagem já vai escrita.
+  @Html.AntiForgeryToken()
+  <p class="dica-acoes" id="dicaWhats">
+    <i class="bi bi-info-circle"></i> Clique em <strong>Enviar no WhatsApp com PDF</strong>: o sistema gera o PDF, <strong>copia o arquivo</strong> e abre a conversa da cliente com a mensagem escrita.
+    Na conversa, é só apertar <kbd>Ctrl</kbd> + <kbd>V</kbd> para anexar o PDF e depois <kbd>Enter</kbd>.
   </p>
+  <div class="aviso-whats" id="avisoWhats" role="status" hidden></div>
 
   <!-- Documento (é isto que vira o PDF) -->
   <main class="folha" id="orcamento">
     <header class="cabecalho">
       <div class="marca">
-        <span class="marca-d">D</span>
+        <img class="marca-logo" src="~/img/icone-192.png" alt="Dani Daoud" />
         <div>
           <h1>@(string.IsNullOrWhiteSpace(Cfg("Nome")) ? "Dani Daoud • Atelier de Papel" : Cfg("Nome"))</h1>
           <p class="manuscrito">papelaria personalizada feita à mão</p>
@@ -74,7 +78,14 @@
     <section class="bloco duas-colunas">
       <div>
         <h2>Cliente</h2>
-        <p class="destaque">@cliente?.Nome</p>
+        <p class="destaque">
+          @cliente?.Nome
+          @if (cliente is { Fiel: true })
+          {
+            <!-- Selo de cliente fiel: coroa desenhada em SVG (sai igual no PDF) -->
+            <span class="selo-fiel" title="Cliente fiel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 7.5l5 4.2L12 4.5l4.5 7.2 5-4.2-2.2 10.6H4.7z" /><rect x="4.7" y="19.3" width="14.6" height="2.4" rx="1.2" /></svg> Cliente fiel</span>
+          }
+        </p>
         @if (!string.IsNullOrWhiteSpace(cliente?.Telefone)) { <p>WhatsApp: @cliente.Telefone</p> }
         @if (!string.IsNullOrWhiteSpace(cliente?.Email)) { <p>@cliente.Email</p> }
       </div>
@@ -241,6 +252,56 @@
           botao.innerHTML = '<i class="bi bi-download"></i> Baixar PDF';
         }
       });
+
+      // Enviar no WhatsApp com PDF: gera o PDF aqui, manda para o sistema (que salva, copia o arquivo e abre o WhatsApp)
+      const btnWhats = document.getElementById("btnWhats");
+      const aviso = document.getElementById("avisoWhats");
+      const mostrarAviso = (html, tipo) => {
+        aviso.className = "aviso-whats " + tipo;
+        aviso.innerHTML = html;
+        aviso.hidden = false;
+      };
+      const textoSeguro = (t) => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+      if (btnWhats) {
+        btnWhats.addEventListener("click", async () => {
+          if (typeof html2pdf === "undefined") return semBiblioteca();
+          const textoOriginal = btnWhats.innerHTML;
+          btnWhats.disabled = true;
+          btnWhats.innerHTML = '<i class="bi bi-hourglass-split"></i> Preparando o PDF...';
+          folha.classList.add("gerando-pdf");
+          try {
+            const blob = await html2pdf().set(opcoes).from(folha).outputPdf("blob");
+            folha.classList.remove("gerando-pdf");
+
+            const dados = new FormData();
+            dados.append("pdf", blob, nomeArquivo);
+            dados.append("__RequestVerificationToken", document.querySelector('input[name="__RequestVerificationToken"]').value);
+            const resposta = await fetch(btnWhats.dataset.url, { method: "POST", body: dados });
+            const json = await resposta.json().catch(() => ({}));
+            if (!resposta.ok) throw new Error(json.erro || "Não foi possível preparar o envio.");
+
+            if (json.copiado) {
+              mostrarAviso('<i class="bi bi-check2-circle"></i> <strong>PDF copiado e WhatsApp aberto!</strong> ' +
+                'Na conversa da cliente, aperte <kbd>Ctrl</kbd> + <kbd>V</kbd> para anexar o PDF e depois <kbd>Enter</kbd>. ' +
+                '<small>O arquivo também ficou salvo em ' + textoSeguro(json.pasta) + '.</small>', "ok");
+            } else {
+              mostrarAviso('<i class="bi bi-exclamation-triangle"></i> <strong>O WhatsApp foi aberto, mas não deu para copiar o PDF.</strong> ' +
+                'Anexe pelo clipe <i class="bi bi-paperclip"></i> → Documento: o arquivo está em ' + textoSeguro(json.caminho) + '.', "atencao");
+            }
+          } catch (erro) {
+            folha.classList.remove("gerando-pdf");
+            // Plano B: baixa o PDF e abre o WhatsApp do jeito antigo
+            mostrarAviso('<i class="bi bi-exclamation-triangle"></i> ' + textoSeguro(erro.message) +
+              ' O PDF foi baixado: anexe pelo clipe <i class="bi bi-paperclip"></i> → Documento.', "atencao");
+            try { await html2pdf().set(opcoes).from(folha).save(); } catch { /* ignora */ }
+            if (btnWhats.dataset.link) window.open(btnWhats.dataset.link, "_blank", "noopener");
+          } finally {
+            btnWhats.disabled = false;
+            btnWhats.innerHTML = textoOriginal;
+          }
+        });
+      }
 
       // Compartilhar o PDF direto (Windows/celular com suporte a compartilhamento de arquivos)
       const btnCompartilhar = document.getElementById("btnCompartilhar");

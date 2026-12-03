@@ -7,7 +7,7 @@
   <div>
     <p class="eyebrow">WhatsApp</p>
     <h1 class="page-title">Mensagens <em>prontas</em></h1>
-    <p class="text-muted-ink mb-0 mt-1">Escreva o texto de cada etapa do pedido e o de aniversário. O botão do WhatsApp abre a conversa com a cliente já com esse texto. É só conferir e enviar.</p>
+    <p class="text-muted-ink mb-0 mt-1">Escreva o texto de cada etapa do pedido e o de aniversário. O botão do WhatsApp abre a conversa com a cliente já com esse texto. É só conferir e enviar. A partir de <strong>Em produção</strong>, a conversa abre <strong>sozinha</strong> quando o pedido avança de etapa.</p>
   </div>
 </div>
 
@@ -33,6 +33,14 @@
               </button>
             }
           </div>
+          @if (MensagensWhatsApp.ChavesAutomaticas.Contains(t.Chave))
+          {
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" role="switch" name="automaticas" value="@t.Chave" id="auto-@t.Chave" checked="@Mensagens.AbreAutomatico(t.Chave)">
+              <label class="form-check-label fw-bold" for="auto-@t.Chave"><i class="bi bi-lightning-charge"></i> Abrir o WhatsApp sozinho quando o pedido entrar nesta etapa</label>
+              <div><small class="text-muted-ink">A conversa da cliente abre com esta mensagem escrita: é só conferir e apertar Enter.@(t.Chave == "Entregue" ? " Se ainda faltar pagar, abre a mensagem de cobrança." : "")</small></div>
+            </div>
+          }
           <textarea class="form-control" name="textos[@t.Chave]" rows="4" maxlength="1000" data-mensagem
                     data-pedido="@(t.DoPedido ? "true" : "false")" aria-label="Mensagem: @t.Titulo">@Mensagens.Texto(t.Chave)</textarea>
           <div class="previa-whats mt-2">
@@ -64,6 +72,8 @@
           }
         </ul>
         <p class="text-muted-ink small mb-0"><i class="bi bi-info-circle"></i> Na mensagem de <strong>aniversário</strong> só funcionam {nome}, {nome_completo} e {atelier}: ela não tem pedido. Deixar uma mensagem vazia volta para o texto padrão.</p>
+        <p class="text-muted-ink small mb-0 mt-2"><span class="selo-fiel ms-0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 7.5l5 4.2L12 4.5l4.5 7.2 5-4.2-2.2 10.6H4.7z" /><rect x="4.7" y="19.3" width="14.6" height="2.4" rx="1.2" /></svg> cliente fiel</span>
+          Para clientes fiéis (com @Cliente.PedidosParaSerFiel pedidos ou mais, ou marcadas no cadastro), <strong>{nome}</strong> e <strong>{nome_completo}</strong> já vão com a coroa: "Ana @MensagensWhatsApp.Coroa".</p>
       </section>
     </div>
   </div>

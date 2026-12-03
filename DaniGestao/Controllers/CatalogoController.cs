@@ -12,7 +12,7 @@ namespace DaniGestao.Controllers;
 /// </summary>
 public class CatalogoController(PapelariaContext db) : BaseController
 {
-    private const string CamposProduto = "Nome,Categoria,PrecoPadrao,Descricao,Ativo,TempoProducaoMinutos,PercentualLucro,Materiais";
+    private const string CamposProduto = "Nome,Categoria,PrecoPadrao,Descricao,Ativo,TempoProducaoMinutos,PecasPorLote,PercentualLucro,Materiais";
     private const string CamposAdicional = "Nome,Valor,Ativo";
 
     // GET /Catalogo?busca=planner
@@ -95,6 +95,7 @@ public class CatalogoController(PapelariaContext db) : BaseController
         produto.Descricao = dados.Descricao;
         produto.Ativo = dados.Ativo;
         produto.TempoProducaoMinutos = dados.TempoProducaoMinutos;
+        produto.PecasPorLote = dados.PecasPorLote;
         produto.PercentualLucro = dados.PercentualLucro;
         db.ProdutoMateriais.RemoveRange(produto.Materiais);
         produto.Materiais = dados.Materiais;

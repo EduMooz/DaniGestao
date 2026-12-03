@@ -98,6 +98,12 @@ public class Material
     [NotMapped]
     public string ModoPreco { get; set; } = "unitario";
 
+    /// <summary>Data da compra no cadastro (vazio = hoje). Serve para cadastrar compras de meses anteriores.</summary>
+    [NotMapped]
+    [Display(Name = "Data da compra")]
+    [DataType(DataType.Date)]
+    public DateTime? DataCompra { get; set; }
+
     [NotMapped]
     [Display(Name = "Valor pago (R$)")]
     [Range(0.0, 10000000.0, ErrorMessage = "Valor inválido.")]

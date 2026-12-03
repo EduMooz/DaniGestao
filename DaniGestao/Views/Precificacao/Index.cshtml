@@ -80,7 +80,7 @@
         </div>
       </div>
 
-      <h2 class="block-title mt-4"><i class="bi bi-percent"></i> Lucro, cartão e urgência</h2>
+      <h2 class="block-title mt-4"><i class="bi bi-percent"></i> Lucro, tarifa e urgência</h2>
       <div class="row g-3">
         <div class="col-6">
           <label asp-for="Configuracao.PercentualLucroPadrao" class="form-label"></label>
@@ -96,7 +96,7 @@
             <input name="PercentualCartao" id="Configuracao_PercentualCartao" value="@Pct(cfg.PercentualCartao)" class="form-control text-end" type="text" inputmode="decimal">
             <span class="input-group-text">%</span>
           </div>
-          <small class="text-muted-ink">Cartão = preço final ÷ @divisorCartao.ToString("0.##", ptBR).</small>
+          <small class="text-muted-ink">Preço de venda = preço final ÷ @divisorCartao.ToString("0.##", ptBR): depois da tarifa, sobra o preço final.</small>
         </div>
         <div class="col-6">
           <label asp-for="Configuracao.ValorTaxaUrgencia" class="form-label"></label>
@@ -120,8 +120,9 @@
         <li><strong>Custo total da peça</strong> = 1 + 2 + 3</li>
         <li><strong>Margem de lucro</strong> = custo ÷ (1 − % lucro) − custo</li>
         <li><strong>Preço final com lucro (Pix)</strong> = custo + margem</li>
-        <li><strong>Preço de venda (cartão)</strong> = preço final ÷ @divisorCartao.ToString("0.##", ptBR)</li>
+        <li><strong>Preço de venda aplicado (cartão)</strong> = preço final ÷ @divisorCartao.ToString("0.##", ptBR) (tarifa bancária)</li>
       </ol>
+      <p class="text-muted-ink small"><strong>Lote</strong> (ex.: 5 sacolinhas iguais): a ficha tem o tempo e os materiais do lote inteiro, a conta é feita para o lote e o resultado é dividido pelo número de peças.</p>
       <p class="text-muted-ink small mb-0">O preço aplicado de cada produto continua o mesmo até a Dani mudar no catálogo. O sistema mostra quando ele fica abaixo do sugerido.</p>
     </section>
   </div>

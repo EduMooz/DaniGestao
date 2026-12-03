@@ -26,6 +26,7 @@ public class RelatoriosController(PapelariaContext db) : BaseController
             .Include(p => p.Cliente)
             .Include(p => p.Itens)
             .Include(p => p.Pagamentos)
+            .Include(p => p.Materiais).ThenInclude(pm => pm.Material) // para o custo dos pedidos antigos
             .Where(p => p.DataPedido >= inicioSerie && p.DataPedido < fim)
             .AsSplitQuery()
             .ToListAsync();
@@ -44,6 +45,29 @@ public class RelatoriosController(PapelariaContext db) : BaseController
         var doMes = pedidos.Where(p => p.DataPedido >= inicio && p.DataPedido < fim).ToList();
         var confirmados = doMes.Where(Confirmado).ToList();
         var pagamentosMes = pagamentos.Where(pg => pg.Data >= inicio && pg.Data < fim).ToList();
+
+        // Pedidos antigos (só para histórico) não mexem no estoque, então não têm baixa no histórico.
+        // O custo dos materiais deles vem da lista de materiais do pedido × custo atual do material.
+        var usoPedidosAntigos = confirmados
+            .Where(p => p.Historico)
+            .SelectMany(p => p.Materiais)
+            .Where(pm => pm.Material is not null)
+            .Select(pm => (Material: pm.Material!, Qtd: pm.Quantidade, Valor: (decimal)pm.Quantidade * pm.Material!.CustoUnitario))
+            .ToList();
+
+        // Pedidos antigos importados da planilha não têm lista de materiais, mas trazem o custo anotado
+        // pela Dani (material, frete e taxas). Esse valor entra no custo do mês.
+        var custoInformadoAntigos = confirmados
+            .Where(p => p.Historico && p.Materiais.Count == 0 && p.CustoInformado is not null)
+            .Sum(p => p.CustoInformado!.Value);
+
+        // Material usado no mês = baixas de pedido + saídas manuais − devoluções + pedidos antigos
+        var usos = movimentacoes
+            .Where(m => m.Material is not null &&
+                        m.Tipo is TipoMovimentacao.BaixaPedido or TipoMovimentacao.Saida or TipoMovimentacao.DevolucaoPedido)
+            .Select(m => (Material: m.Material!, Qtd: -m.Quantidade, Valor: -(decimal)m.Quantidade * m.ValorUnitario))
+            .Concat(usoPedidosAntigos)
+            .ToList();
 
         var vm = new RelatorioMensalViewModel
         {
@@ -67,12 +91,16 @@ public class RelatoriosController(PapelariaContext db) : BaseController
                 .ToDictionary(g => g.Key, g => g.Sum(pg => pg.Valor)),
 
             // Custo dos materiais usados = baixas de pedidos − devoluções (valor do material na época)
+            //                               + materiais dos pedidos antigos (pela lista do pedido)
             CustoMateriaisUsados =
                 movimentacoes.Where(m => m.Tipo == TipoMovimentacao.BaixaPedido).Sum(m => m.Valor) -
-                movimentacoes.Where(m => m.Tipo == TipoMovimentacao.DevolucaoPedido).Sum(m => m.Valor),
-            // Compras = entradas manuais + quantidade inicial de materiais cadastrados no mês
+                movimentacoes.Where(m => m.Tipo == TipoMovimentacao.DevolucaoPedido).Sum(m => m.Valor) +
+                Math.Round(usoPedidosAntigos.Sum(u => u.Valor), 2) +
+                custoInformadoAntigos,
+            CustoInformadoPlanilha = custoInformadoAntigos,
+            // Compras = entradas + quantidade inicial de materiais cadastrados + compras "só gasto" (antigas), pela data da compra
             ComprasMateriais = movimentacoes
-                .Where(m => m.Tipo is TipoMovimentacao.Entrada or TipoMovimentacao.Cadastro)
+                .Where(m => m.Tipo is TipoMovimentacao.Entrada or TipoMovimentacao.Cadastro or TipoMovimentacao.CompraSemEstoque)
                 .Sum(m => m.Valor),
 
             TopProdutos = confirmados
@@ -97,16 +125,13 @@ public class RelatoriosController(PapelariaContext db) : BaseController
                 })
                 .OrderByDescending(l => l.Valor).Take(5).ToList(),
 
-            // Material usado = baixas de pedido + saídas manuais − devoluções
-            MateriaisMaisUsados = movimentacoes
-                .Where(m => m.Material is not null &&
-                            m.Tipo is TipoMovimentacao.BaixaPedido or TipoMovimentacao.Saida or TipoMovimentacao.DevolucaoPedido)
-                .GroupBy(m => m.MaterialId)
+            MateriaisMaisUsados = usos
+                .GroupBy(u => u.Material.Id)
                 .Select(g =>
                 {
-                    var material = g.First().Material!;
-                    var qtd = -g.Sum(m => m.Quantidade);
-                    var valor = Math.Round(g.Sum(m => -(decimal)m.Quantidade * m.ValorUnitario), 2);
+                    var material = g.First().Material;
+                    var qtd = g.Sum(u => u.Qtd);
+                    var valor = Math.Round(g.Sum(u => u.Valor), 2);
                     return new LinhaRanking { Nome = material.Nome, Detalhe = material.TipoMedida.Formatar(qtd), Valor = valor };
                 })
                 .Where(l => l.Valor > 0)

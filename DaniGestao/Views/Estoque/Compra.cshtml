@@ -1,0 +1,75 @@
+@model Material
+@{
+    ViewData["Title"] = "Registrar compra";
+    var ptBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    var data = ViewBag.Data as DateTime? ?? DateTime.Today;
+    var quantidade = ViewBag.Quantidade as double?;
+    var valorPago = ViewBag.ValorPago as decimal?;
+    var soGasto = ViewBag.SoGasto as bool? ?? false;
+    var observacao = ViewBag.Observacao as string;
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow"><a asp-action="Index">Estoque</a></p>
+    <h1 class="page-title">Registrar <em>compra</em></h1>
+    <p class="text-muted-ink mb-0 mt-1">
+      <strong>@Model.Nome</strong> —
+      @(Model.ControlaEstoque ? $"hoje tem {Model.QuantidadeTexto}" : "sem controle de estoque")
+      · valor atual por @Model.Sigla: @Model.CustoUnitarioTexto
+    </p>
+  </div>
+</div>
+
+<form asp-action="Compra" asp-route-id="@Model.Id" method="post" class="paper-card form-papel" style="max-width: 760px">
+  <div asp-validation-summary="All" class="alert alert-papel alert-erro"></div>
+
+  <div class="row g-3">
+    <div class="col-md-4">
+      <label class="form-label" for="campoData">Data da compra</label>
+      <input type="date" name="data" id="campoData" class="form-control" value="@data.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")">
+      <small class="text-muted-ink">Pode ser de um mês anterior.</small>
+    </div>
+    <div class="col-6 col-md-4">
+      <label class="form-label" for="campoQtd">Quantidade comprada</label>
+      <div class="input-group">
+        <input type="text" name="quantidade" id="campoQtd" class="form-control text-end" inputmode="decimal" data-decimal
+               value="@(quantidade > 0 ? quantidade.Value.ToString("0.###", ptBR) : "")" placeholder="0" required>
+        <span class="input-group-text">@Model.Sigla</span>
+      </div>
+    </div>
+    <div class="col-6 col-md-4">
+      <label class="form-label" for="campoValor">Valor pago (R$) <span class="text-muted-ink fw-normal">— opcional</span></label>
+      <input type="text" name="valorPago" id="campoValor" class="form-control text-end" inputmode="decimal" data-dinheiro
+             value="@(valorPago?.ToString("0.00", ptBR))" placeholder="0,00">
+      <small class="text-muted-ink">Vazio: usa o valor atual do material.</small>
+    </div>
+
+    @if (Model.ControlaEstoque)
+    {
+      <div class="col-12">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" name="soGasto" value="true" id="campoSoGasto" checked="@soGasto">
+          <label class="form-check-label fw-bold" for="campoSoGasto">Só registrar o gasto (não somar ao estoque de hoje)</label>
+        </div>
+        <small class="text-muted-ink">Marque para uma <strong>compra antiga</strong> cujo material já foi usado: ela entra em "Compras de material" no relatório do mês da compra, mas a quantidade em estoque não muda.</small>
+      </div>
+    }
+    else
+    {
+      <div class="col-12">
+        <p class="text-muted-ink small mb-0"><i class="bi bi-info-circle"></i> Este item não tem controle de estoque: a compra entra só no relatório de compras do mês.</p>
+      </div>
+    }
+
+    <div class="col-12">
+      <label class="form-label" for="campoObs">Observação <span class="text-muted-ink fw-normal">— opcional</span></label>
+      <input type="text" name="observacao" id="campoObs" class="form-control" maxlength="200" value="@observacao" placeholder="Ex.: fornecedor, nota fiscal">
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primaria"><i class="bi bi-bag-plus me-1"></i> Registrar compra</button>
+    <a class="btn btn-link" asp-action="Index">Cancelar</a>
+  </div>
+</form>

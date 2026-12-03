@@ -66,6 +66,13 @@ else
               <input asp-for="DataEntrega" class="form-control">
               <span asp-validation-for="DataEntrega" class="text-danger small"></span>
             </div>
+            <div class="col-12">
+              <div class="form-check form-switch historico-box">
+                <input asp-for="Historico" class="form-check-input" role="switch" id="campoHistorico">
+                <label asp-for="Historico" class="form-check-label" for="campoHistorico"><i class="bi bi-clock-history"></i> Pedido antigo (só para histórico)</label>
+              </div>
+              <small class="text-muted-ink d-block">Para registrar vendas de meses anteriores: o pedido conta no relatório do mês da <strong>data do pedido</strong>, mas <strong>não mexe no estoque de hoje</strong> e não tem a regra de pagamento antecipado. O pagamento informado no passo 5 fica com a data do pedido.</small>
+            </div>
           </div>
         </section>
 
@@ -276,7 +283,7 @@ else
             <select asp-for="Status" asp-items="Html.GetEnumSelectList<StatusPedido>()" class="form-select" id="campoStatus"></select>
             <span asp-validation-for="Status" class="text-danger small d-block mt-1"></span>
             <div class="regra-box alerta mt-2" id="avisoStatus"></div>
-            <small class="text-muted-ink d-block mt-2">Novo pedido normalmente começa como <strong>Orçamento</strong>. Para cliente que não é recorrente, só dá para salvar em <strong>Elaboração de arte</strong> (ou depois) com o pagamento da condição já recebido.</small>
+            <small class="text-muted-ink d-block mt-2">Novo pedido normalmente começa como <strong>Orçamento</strong>. Para cliente que não está marcada como fiel, só dá para salvar em <strong>Elaboração de arte</strong> (ou depois) com o pagamento da condição já recebido.</small>
           </section>
 
           <div class="d-grid gap-2">

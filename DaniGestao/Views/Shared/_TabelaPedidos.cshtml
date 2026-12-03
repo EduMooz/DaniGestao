@@ -50,6 +50,7 @@
             <td class="col-itens">
               <span title="@(string.Join(" | ", p.Itens.Select(i => $"{i.Quantidade}× {i.Produto}")))">@p.Resumo</span>
               @if (p.Urgente) { <span class="mini-badge mini-badge-urgente" title="Urgência na entrega"><i class="bi bi-lightning-charge-fill"></i> urgente</span> }
+              @if (p.Historico) { <span class="mini-badge" title="Pedido antigo, cadastrado só para histórico"><i class="bi bi-clock-history"></i> histórico</span> }
               @if (p.QuantidadeItens > 1) { <small class="text-muted-ink d-block">@p.QuantidadeItens unidades</small> }
             </td>
             <td class="text-nowrap @(p.Atrasado ? "text-atraso fw-bold" : "")">

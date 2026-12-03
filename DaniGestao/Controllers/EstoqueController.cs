@@ -9,7 +9,7 @@ namespace DaniGestao.Controllers;
 /// <summary>Controle de estoque dos materiais de produção.</summary>
 public class EstoqueController(PapelariaContext db) : BaseController
 {
-    private const string CamposEditaveis = "Nome,Categoria,TipoMedida,ControlaEstoque,QuantidadeAtual,QuantidadeMinima,ValorUnitario,ModoPreco,ValorTotalInformado,ValorFrete,Observacoes";
+    private const string CamposEditaveis = "Nome,Categoria,TipoMedida,ControlaEstoque,QuantidadeAtual,QuantidadeMinima,ValorUnitario,ModoPreco,ValorTotalInformado,ValorFrete,Observacoes,DataCompra";
 
     // GET /Estoque?busca=papel&emFalta=true&categoria=Fitas
     public async Task<IActionResult> Index(string? busca, bool emFalta = false, string? categoria = null)
@@ -48,6 +48,8 @@ public class EstoqueController(PapelariaContext db) : BaseController
     public async Task<IActionResult> Novo([Bind(CamposEditaveis)] Material material)
     {
         CalcularPreco(material);
+        if (material.DataCompra?.Date > DateTime.Today)
+            ModelState.AddModelError(nameof(Material.DataCompra), "A data da compra não pode ser no futuro.");
         if (!ModelState.IsValid)
         {
             ViewBag.Categorias = await ListarCategorias();
@@ -58,8 +60,16 @@ public class EstoqueController(PapelariaContext db) : BaseController
         if (!material.ControlaEstoque) material.QuantidadeMinima = 0;
         material.AtualizadoEm = DateTime.Now;
         db.Materiais.Add(material);
+
+        // Data da compra: hoje, ou a data informada (compra de um mês anterior). Ao meio-dia, para não cair no dia errado.
+        var dataCompra = material.DataCompra?.Date is DateTime d && d < DateTime.Today ? d.AddHours(12) : (DateTime?)null;
         if (material.ControlaEstoque)
-            HistoricoEstoque.Registrar(db, material, TipoMovimentacao.Cadastro, material.QuantidadeAtual, observacao: "Quantidade inicial");
+            HistoricoEstoque.Registrar(db, material, TipoMovimentacao.Cadastro, material.QuantidadeAtual,
+                                       observacao: "Quantidade inicial", data: dataCompra);
+        else
+            // Item sem controle de estoque: registra só o gasto da compra (aparece em "Compras de material" no relatório)
+            HistoricoEstoque.Registrar(db, material, TipoMovimentacao.CompraSemEstoque, material.QuantidadeAtual,
+                                       observacao: "Compra no cadastro (item sem controle de estoque)", data: dataCompra);
         await db.SaveChangesAsync();
 
         Sucesso($"Material {material.Nome} cadastrado!");
@@ -118,6 +128,73 @@ public class EstoqueController(PapelariaContext db) : BaseController
     }
 
     /// <summary>Entrada (+) ou saída (−) rápida de estoque.</summary>
+    // ==========================================================
+    // Registrar compra (com data e valor pago)
+    // ==========================================================
+
+    [HttpGet]
+    public async Task<IActionResult> Compra(int id)
+    {
+        var material = await db.Materiais.FindAsync(id);
+        return material is null ? NotFound() : View(material);
+    }
+
+    /// <summary>
+    /// Registra uma compra do material. A data pode ser de um mês anterior.
+    /// soGasto = true (ou item sem controle de estoque): entra só no relatório de compras, sem somar ao estoque de hoje
+    /// (útil para compras antigas, cujo material já foi usado).
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> Compra(int id, DateTime? data, double quantidade, decimal? valorPago, bool soGasto, string? observacao)
+    {
+        var material = await db.Materiais.FindAsync(id);
+        if (material is null) return NotFound();
+
+        var dia = (data ?? DateTime.Today).Date;
+        if (quantidade <= 0)
+            ModelState.AddModelError(string.Empty, "Informe a quantidade comprada.");
+        if (dia > DateTime.Today)
+            ModelState.AddModelError(string.Empty, "A data da compra não pode ser no futuro.");
+        if (valorPago < 0)
+            ModelState.AddModelError(string.Empty, "O valor pago não pode ser negativo.");
+        if (!ModelState.IsValid)
+        {
+            ViewBag.Data = dia;
+            ViewBag.Quantidade = quantidade;
+            ViewBag.ValorPago = valorPago;
+            ViewBag.SoGasto = soGasto;
+            ViewBag.Observacao = observacao;
+            return View(material);
+        }
+
+        // Valor de cada unidade nesta compra: o pago ÷ quantidade, ou o valor atual do material se não informou
+        var valorUnitario = valorPago > 0 ? valorPago.Value / (decimal)quantidade : material.CustoUnitario;
+        // Hoje: hora atual. Dia anterior: meio-dia daquele dia.
+        var quando = dia == DateTime.Today ? DateTime.Now : dia.AddHours(12);
+        var obs = string.IsNullOrWhiteSpace(observacao) ? null : observacao.Trim();
+        var somarAoEstoque = material.ControlaEstoque && !soGasto;
+
+        if (somarAoEstoque)
+        {
+            material.QuantidadeAtual = Math.Round(material.QuantidadeAtual + quantidade, 3);
+            material.AtualizadoEm = DateTime.Now;
+            HistoricoEstoque.Registrar(db, material, TipoMovimentacao.Entrada, quantidade,
+                                       observacao: obs ?? "Compra", data: quando, valorUnitario: valorUnitario);
+        }
+        else
+        {
+            HistoricoEstoque.Registrar(db, material, TipoMovimentacao.CompraSemEstoque, quantidade,
+                                       observacao: obs ?? (material.ControlaEstoque ? "Compra antiga (só o gasto)" : "Compra"),
+                                       data: quando, valorUnitario: valorUnitario);
+        }
+        await db.SaveChangesAsync();
+
+        var valorTexto = (valorUnitario * (decimal)quantidade).ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+        Sucesso($"Compra de {material.TipoMedida.Formatar(quantidade)} de {material.Nome} ({valorTexto}) registrada em {dia:dd/MM/yyyy}." +
+                (somarAoEstoque ? $" Agora tem {material.QuantidadeTexto}." : " O estoque de hoje não mudou."));
+        return RedirectToAction(nameof(Index));
+    }
+
     [HttpPost]
     public async Task<IActionResult> Ajustar(int id, double quantidade, string? returnUrl)
     {

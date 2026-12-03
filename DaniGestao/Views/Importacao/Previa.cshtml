@@ -1,0 +1,171 @@
+@model DaniGestao.Servicos.ResultadoImportacao
+@{
+    var previa = Model.Simulacao;
+    ViewData["Title"] = previa ? "Prévia da importação" : "Importação concluída";
+    var token = ViewBag.Token as string;
+    var nomeArquivo = ViewBag.NomeArquivo as string;
+    var clientesNovos = Model.ClientesNovos + Model.ClientesCriadosPeloPedido;
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow"><a asp-action="Index">Importar planilha</a></p>
+    <h1 class="page-title">@(previa ? "Prévia da" : "Importação") <em>@(previa ? "importação" : "concluída")</em></h1>
+    <p class="text-muted-ink mb-0 mt-1">
+      @if (!string.IsNullOrEmpty(nomeArquivo)) { <strong>@nomeArquivo</strong> }
+      @if (Model.PrimeiroPedido is not null)
+      {
+        <span>· pedidos de @Model.PrimeiroPedido.Value.ToString("dd/MM/yyyy") a @Model.UltimoPedido!.Value.ToString("dd/MM/yyyy")</span>
+      }
+    </p>
+  </div>
+  @if (!previa)
+  {
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-primaria" asp-controller="Pedidos" asp-action="Index" asp-route-filtro="todos"><i class="bi bi-bag-heart me-1"></i> Ver pedidos</a>
+      <a class="btn btn-outline-paper" asp-controller="Clientes" asp-action="Index"><i class="bi bi-people me-1"></i> Ver clientes</a>
+    </div>
+  }
+</div>
+
+<!-- Resumo -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: var(--lilas-claro)">
+      <span class="stat-label"><i class="bi bi-person-plus"></i> Clientes @(previa ? "novas" : "cadastradas")</span>
+      <strong>@clientesNovos</strong>
+      <small class="text-muted-ink">@(Model.ClientesExistentes > 0 ? $"{Model.ClientesExistentes} já estavam no sistema" : "nenhuma repetida")</small>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: #DCE6DA">
+      <span class="stat-label"><i class="bi bi-bag-check"></i> Pedidos antigos</span>
+      <strong>@Model.PedidosNovos</strong>
+      <small class="text-muted-ink">@(Model.PedidosJaImportados > 0 ? $"{Model.PedidosJaImportados} já importados (pulados)" : "sem baixa no estoque")</small>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: #FBEFCB">
+      <span class="stat-label"><i class="bi bi-cash-coin"></i> Valor dos pedidos</span>
+      <strong class="stat-money">@Model.ValorPedidos.ToString("C")</strong>
+      <small class="text-muted-ink">entram como pagos</small>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat-card" style="--c: #F3E1E6">
+      <span class="stat-label"><i class="bi bi-box-seam"></i> Custo anotado</span>
+      <strong class="stat-money">@Model.CustoPedidos.ToString("C")</strong>
+      <small class="text-muted-ink">material, frete e taxas</small>
+    </div>
+  </div>
+</div>
+
+@if (Model.Avisos.Count > 0)
+{
+  <div class="alert alert-papel alert-aviso mb-4">
+    <strong><i class="bi bi-exclamation-triangle"></i> @Model.Avisos.Count aviso(s):</strong>
+    <ul class="mt-1">
+      @foreach (var aviso in Model.Avisos)
+      {
+        <li>@aviso</li>
+      }
+    </ul>
+  </div>
+}
+
+@if (previa)
+{
+  <form asp-action="Confirmar" method="post" class="paper-card mb-4 d-flex flex-wrap align-items-center gap-3">
+    <input type="hidden" name="token" value="@token">
+    <input type="hidden" name="nomeArquivo" value="@nomeArquivo">
+    @if (Model.TemAlgoParaImportar)
+    {
+      <div class="flex-grow-1">
+        <strong>Está tudo certo?</strong>
+        <span class="text-muted-ink">Ao confirmar, o sistema faz um backup e cadastra @clientesNovos cliente(s) e @Model.PedidosNovos pedido(s). O estoque não muda.</span>
+      </div>
+      <button type="submit" class="btn btn-primaria"><i class="bi bi-check2-circle me-1"></i> Confirmar importação</button>
+    }
+    else
+    {
+      <div class="flex-grow-1"><strong>Nada novo para importar:</strong> <span class="text-muted-ink">todas as clientes e pedidos desta planilha já estão no sistema.</span></div>
+    }
+    <a class="btn btn-link" asp-action="Index">Cancelar</a>
+  </form>
+}
+
+<div class="row g-4">
+  <div class="col-xxl-7">
+    <section class="paper-card">
+      <h2 class="block-title"><i class="bi bi-bag-heart"></i> Pedidos <span class="count">@Model.Pedidos.Count</span> <small class="text-muted-ink fw-normal">aba "@Model.AbaPedidos"</small></h2>
+      @if (Model.Pedidos.Count == 0)
+      {
+        <p class="empty-line">Nenhum pedido encontrado na planilha.</p>
+      }
+      else
+      {
+        <div class="table-responsive tabela-rolavel">
+          <table class="table table-papel align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Nº</th>
+                <th>Data</th>
+                <th>Cliente</th>
+                <th>Produto(s)</th>
+                <th class="text-end">Valor</th>
+                <th class="text-end">Custo</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (var p in Model.Pedidos)
+              {
+                <tr class="@(p.JaExiste ? "linha-repetida" : "")">
+                  <td class="text-nowrap">@(p.Numero?.ToString() ?? "—")</td>
+                  <td class="text-nowrap">@p.Data.ToString("dd/MM/yy")</td>
+                  <td>@p.Cliente @if (p.JaExiste) { <span class="mini-badge">já importado</span> }</td>
+                  <td>@p.Produto</td>
+                  <td class="text-end text-nowrap">@p.Valor.ToString("C")</td>
+                  <td class="text-end text-nowrap text-muted-ink">@(p.Custo?.ToString("C") ?? "—")</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  </div>
+
+  <div class="col-xxl-5">
+    <section class="paper-card">
+      <h2 class="block-title"><i class="bi bi-people"></i> Clientes <span class="count">@Model.Clientes.Count</span> <small class="text-muted-ink fw-normal">aba "@Model.AbaClientes"</small></h2>
+      @if (Model.Clientes.Count == 0)
+      {
+        <p class="empty-line">Nenhuma cliente encontrada na planilha.</p>
+      }
+      else
+      {
+        <div class="table-responsive tabela-rolavel">
+          <table class="table table-papel align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>WhatsApp</th>
+                <th>Cidade</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (var c in Model.Clientes)
+              {
+                <tr class="@(c.JaExiste ? "linha-repetida" : "")">
+                  <td>@c.Nome @if (c.JaExiste) { <span class="mini-badge">já cadastrada</span> }</td>
+                  <td class="text-nowrap">@c.Telefone</td>
+                  <td>@c.Cidade</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  </div>
+</div>

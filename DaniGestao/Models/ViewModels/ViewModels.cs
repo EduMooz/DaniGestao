@@ -95,6 +95,8 @@ public class RelatorioMensalViewModel
 
     // Materiais (pelo histórico do estoque)
     public decimal CustoMateriaisUsados { get; set; }
+    /// <summary>Parte do custo que veio anotada na planilha antiga (pedidos importados sem lista de materiais).</summary>
+    public decimal CustoInformadoPlanilha { get; set; }
     public decimal ComprasMateriais { get; set; }
     /// <summary>Fretes cobrados das clientes no mês (estão dentro do "Vendido", mas não são ganho).</summary>
     public decimal FretesCobrados { get; set; }
@@ -148,6 +150,14 @@ public class AgendaViewModel
     public List<DateTime> Dias { get; set; } = [];
 
     public Dictionary<DateTime, List<Pedido>> PedidosPorDia { get; set; } = new();
+
+    /// <summary>Aniversários que caem em cada dia do calendário.</summary>
+    public Dictionary<DateTime, List<Cliente>> AniversariosPorDia { get; set; } = new();
+
+    public bool MostrarAniversarios { get; set; }
+
+    /// <summary>Aniversariantes do mês mostrado (lista ao lado).</summary>
+    public List<Aniversariante> AniversariosDoMes { get; set; } = [];
 
     /// <summary>Pedidos em aberto com entrega nos próximos 7 dias (lista ao lado).</summary>
     public List<Pedido> ProximosDias { get; set; } = [];

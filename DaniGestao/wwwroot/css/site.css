@@ -522,6 +522,7 @@ body { background-image: radial-gradient(rgba(120, 72, 144, .09) 1px, transparen
 .mov-badge { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .7rem; border-radius: 999px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
 .mov-cadastro { background: var(--lilas-claro); color: var(--lilas-escuro); }
 .mov-entrada { background: #DCE6DA; color: #2F5535; }
+.mov-comprasemestoque { background: #FBEFCB; color: #6B4F0E; }
 .mov-saida { background: #FCE3D3; color: #8A4419; }
 .mov-ajuste { background: #E1E9F5; color: #2F4E7A; }
 .mov-baixapedido { background: #FBE3EE; color: #9B3767; }
@@ -704,3 +705,31 @@ body { background-image: radial-gradient(rgba(120, 72, 144, .09) 1px, transparen
 .brand-sub { font-family: var(--font-hand); font-size: 1.05rem; color: #F3D9FA; padding-left: 2px; }
 .app-topbar .brand-logo { width: 150px; }
 .login-logo { display: block; width: 280px; max-width: 100%; height: auto; margin: 0 auto; }
+
+/* Ficha de lote: preço por unidade no painel de preço do produto */
+.por-unidade { margin-top: .75rem; background: var(--lilas-claro); border-radius: 12px; padding: .6rem .8rem; }
+.por-unidade-titulo { display: block; font-weight: 700; color: var(--lilas-escuro); margin-bottom: .2rem; }
+
+/* Agenda: aniversários das clientes no calendário */
+.cal-aniversario {
+  display: flex; align-items: center; gap: .3rem; padding: .2rem .45rem; border-radius: 8px; font-size: .75rem; line-height: 1.25;
+  text-decoration: none; overflow: hidden; white-space: nowrap; background: #FBE3EE; color: #9C2C5E; border-left: 3px solid #E58BB4;
+}
+.cal-aniversario span { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.cal-aniversario:hover { filter: brightness(.95); color: #9C2C5E; }
+.cal-cor.cal-cor-aniversario { background: #FBE3EE; border: 1px solid #E58BB4; }
+
+/* Pedido antigo (só para histórico) */
+.historico-box .form-check-label { font-weight: 600; }
+.selo-historico { display: inline-flex; align-items: center; gap: .3rem; margin-left: .5rem; padding: .15rem .65rem; border-radius: 999px; background: #E6E1EA; color: #5A4E63; font-size: .9rem; font-family: "DM Sans", sans-serif; font-weight: 700; vertical-align: middle; }
+
+/* ---------- Importar planilha ---------- */
+.tabela-rolavel { max-height: 460px; overflow: auto; }
+.tabela-rolavel thead th { position: sticky; top: 0; z-index: 1; }
+.linha-repetida td { color: var(--ink-soft); }
+.lista-ajuda { margin: 0; padding-left: 1.1rem; display: grid; gap: .55rem; }
+
+/* ---------- Selo de cliente fiel (coroa) ---------- */
+.selo-fiel { display: inline-flex; align-items: center; gap: .25rem; margin-left: .4rem; padding: .1rem .55rem .1rem .45rem; border-radius: 999px; background: #FFF4D1; color: #8A6A00; font-family: "DM Sans", sans-serif; font-size: .78rem; font-weight: 700; line-height: 1.5; vertical-align: middle; white-space: nowrap; }
+.selo-fiel svg { width: 1.05em; height: 1.05em; fill: #D4A017; }
+.page-title .selo-fiel { font-size: .95rem; }

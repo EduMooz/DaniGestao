@@ -14,6 +14,7 @@
   const corpo = document.getElementById("fichaMateriais");
   const modelo = document.getElementById("modeloFicha");
   const campoTempo = document.getElementById("campoTempo");
+  const campoPecas = document.getElementById("campoPecas");
   const campoLucro = document.getElementById("campoLucro");
   const campoPreco = document.getElementById("campoPreco");
   const el = (id) => document.getElementById(id);
@@ -77,8 +78,10 @@
     const totalMateriais = el("totalMateriais");
     if (totalMateriais) totalMateriais.textContent = brl(materiais);
 
-    // Preço
+    // Preço (a conta é feita para o que está na ficha: uma peça, ou o lote inteiro)
     const minutos = Math.max(0, parseInt(campoTempo.value, 10) || 0);
+    const pecas = Math.max(1, parseInt(campoPecas.value, 10) || 1);
+    const lote = pecas > 1;
     const lucro = Math.min(Math.max(numero(campoLucro.value), 0), 95) / 100;
     const salario = minutos * maoMinuto;
     const fixo = minutos * fixoMinuto;
@@ -86,7 +89,8 @@
     const margem = custo / (1 - lucro) - custo;
     const final = custo + margem;
     const sugerido = final / (1 - Math.min(Math.max(cartao, 0), 95) / 100);
-    sugeridoAtual = Math.round(sugerido * 100) / 100;
+    // Preço aplicado é sempre por unidade: no lote, o sugerido do lote ÷ peças (ex.: R$ 135,51 ÷ 5 = R$ 27,10)
+    sugeridoAtual = Math.round((sugerido / pecas) * 100) / 100;
 
     el("tempoTexto").textContent = tempoTexto(minutos);
     el("vSalario").textContent = brl(salario);
@@ -98,14 +102,25 @@
     el("detLucro").textContent = `(${pct(lucro * 100)}%)`;
     el("vMargem").textContent = brl(margem);
     el("vFinal").textContent = brl(final);
-    el("detCartao").textContent = `no cartão: final ÷ ${pct(1 - cartao / 100)}`;
+    el("detCartao").textContent = `com a tarifa bancária: final ÷ ${pct(1 - cartao / 100)}`;
     el("vSugerido").textContent = brl(sugerido);
 
+    // Lote: títulos dizem "do lote" e aparece o quadro "por unidade"
+    el("fichaDe").textContent = lote ? `(lote de ${pecas} peças)` : "(uma peça)";
+    el("rotuloCusto").textContent = lote ? "Custo total do lote" : "Custo total da peça";
+    el("porUnidade").classList.toggle("d-none", !lote);
+    el("rotuloPorUnidade").classList.toggle("d-none", !lote);
+    if (lote) {
+      el("pecasTexto").textContent = `(÷ ${pecas})`;
+      el("vUnidCartao").textContent = brl(sugerido / pecas);
+      el("vUnidPix").textContent = brl(final / pecas);
+    }
+
     if (!precoEditado) campoPreco.value = sugeridoAtual.toFixed(2).replace(".", ",");
-    atualizarAplicado(custo);
+    atualizarAplicado(custo / pecas);
   };
 
-  // Compara o preço aplicado com o sugerido e mostra o markup real
+  // Compara o preço aplicado (por unidade) com o sugerido e mostra o markup real (custo também por unidade)
   const atualizarAplicado = (custo) => {
     const aplicado = numero(campoPreco.value);
     const info = el("infoAplicado");
@@ -150,7 +165,7 @@
     if (linhas().length === 0) corpo.appendChild(modelo.content.cloneNode(true));
   }
 
-  [campoTempo, campoLucro].forEach((c) => c.addEventListener("input", recalcular));
+  [campoTempo, campoPecas, campoLucro].forEach((c) => c.addEventListener("input", recalcular));
   campoPreco.addEventListener("input", () => {
     precoEditado = true;
     recalcular();

@@ -1,7 +1,7 @@
 @model Cliente
 @{
     ViewData["Title"] = Model.Nome;
-    var whats = WhatsApp.Link(Model.Telefone, $"Oi, {WhatsApp.PrimeiroNome(Model.Nome)}! Aqui é a Dani, do Atelier de Papel.");
+    var whats = WhatsApp.Link(Model.Telefone, $"Oi, {WhatsApp.PrimeiroNome(Model.Nome)}{(Model.Fiel ? " " + MensagensWhatsApp.Coroa : "")}! Aqui é a Dani, do Atelier de Papel.");
     var confirmados = Model.Pedidos.Where(p => p.Status is not (StatusPedido.Cancelado or StatusPedido.Orcamento)).ToList();
     var totalComprado = confirmados.Sum(p => p.ValorTotal);
     var aReceber = confirmados.Sum(p => p.ValorRestante);
@@ -11,7 +11,7 @@
 <div class="page-head">
   <div>
     <p class="eyebrow"><a asp-action="Index">Clientes</a></p>
-    <h1 class="page-title">@Model.Nome @if (Model.Recorrente) { <span class="mini-badge align-middle">recorrente</span> }</h1>
+    <h1 class="page-title">@Model.Nome @if (Model.Fiel) { <partial name="_SeloFiel" /> }</h1>
   </div>
   <div class="d-flex gap-2 flex-wrap">
     @if (whats is not null)
@@ -53,7 +53,7 @@
           <dd>@niver.ToString("dd 'de' MMMM")</dd>
         }
         <dt>Pagamento</dt>
-        <dd>@(Model.Recorrente ? "Recorrente — pode pagar depois" : "Padrão — antecipado ou 50% + 50%")</dd>
+        <dd>@(Model.Recorrente ? "Cliente fiel — pode pagar depois" : "Padrão — antecipado ou 50% + 50%")</dd>
         @if (!string.IsNullOrWhiteSpace(Model.Observacoes))
         {
           <dt>Observações</dt>

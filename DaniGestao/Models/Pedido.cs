@@ -101,9 +101,29 @@ public class Pedido
     /// <summary>Falta quanto para liberar a produção.</summary>
     [NotMapped] public decimal FaltaParaProduzir => Math.Max(0, EntradaNecessaria - ValorPago);
 
+    /// <summary>
+    /// Pedido antigo, cadastrado só para histórico (ex.: vendas dos meses anteriores ao sistema).
+    /// Não mexe no estoque de hoje: os materiais já foram usados lá atrás.
+    /// No relatório, o custo dos materiais dele é calculado pela ficha.
+    /// </summary>
+    [Display(Name = "Pedido antigo (só para histórico)")]
+    public bool Historico { get; set; }
+
+    /// <summary>
+    /// Custo do pedido anotado fora do sistema (material, frete e taxas), vindo da planilha antiga.
+    /// Só é usado quando o pedido não tem a lista de materiais: aí o relatório usa este valor como custo.
+    /// </summary>
+    [Display(Name = "Custo informado (R$)")]
+    [Range(0.0, 1000000.0, ErrorMessage = "Custo inválido.")]
+    public decimal? CustoInformado { get; set; }
+
     /// <summary>Etapas em que os materiais já foram usados (estoque deve estar baixado).</summary>
     [NotMapped]
     public bool UsaMateriais => Status is StatusPedido.EmProducao or StatusPedido.Pronto or StatusPedido.Entregue;
+
+    /// <summary>True quando o pedido deve dar baixa no estoque de hoje (pedido antigo nunca dá).</summary>
+    [NotMapped]
+    public bool MexeNoEstoque => !Historico && UsaMateriais;
 
     [NotMapped] public bool EmAberto => Status is not (StatusPedido.Entregue or StatusPedido.Cancelado);
 

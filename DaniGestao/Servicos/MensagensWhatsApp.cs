@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using DaniGestao.Data;
 using DaniGestao.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace DaniGestao.Servicos;
 
@@ -57,35 +58,59 @@ public class MensagensWhatsApp(IServiceScopeFactory scopes, IConfiguration confi
         new("frase_entrega", "frase de entrega ou de retirada no atelier", " Já pode retirar aqui no atelier. Qual o melhor dia e horário?")
     ];
 
+    /// <summary>
+    /// Etapas em que o WhatsApp pode abrir sozinho quando o pedido avança (a partir de "Em produção").
+    /// Na etapa "Entregue", se ainda faltar pagar, abre a mensagem de cobrança.
+    /// </summary>
+    public static readonly IReadOnlySet<string> ChavesAutomaticas = new HashSet<string> { "EmProducao", "Pronto", "Entregue" };
+
     private readonly object trava = new();
-    private Dictionary<string, string>? personalizadas;
+    private Dictionary<string, MensagemWhatsApp>? salvas;
 
     public static TipoMensagem? Tipo(string chave) => Tipos.FirstOrDefault(t => t.Chave == chave);
 
     /// <summary>Texto atual da mensagem (o cadastrado pela Dani ou o padrão).</summary>
-    public string Texto(string chave)
-    {
-        var cadastradas = Personalizadas();
-        return cadastradas.TryGetValue(chave, out var texto) ? texto : Tipo(chave)?.TextoPadrao ?? "";
-    }
+    public string Texto(string chave) =>
+        Salvas().TryGetValue(chave, out var m) && !string.IsNullOrWhiteSpace(m.Texto) ? m.Texto : Tipo(chave)?.TextoPadrao ?? "";
 
-    public bool Personalizada(string chave) => Personalizadas().ContainsKey(chave);
+    public bool Personalizada(string chave) => Salvas().TryGetValue(chave, out var m) && !string.IsNullOrWhiteSpace(m.Texto);
+
+    /// <summary>True se o WhatsApp deve abrir sozinho quando o pedido entrar nesta etapa (padrão: sim).</summary>
+    public bool AbreAutomatico(string chave) =>
+        ChavesAutomaticas.Contains(chave) && (Salvas().TryGetValue(chave, out var m) ? m.AbrirAutomatico ?? true : true);
+
+    /// <summary>
+    /// Mensagem para abrir sozinha quando o pedido acaba de entrar na etapa atual.
+    /// Null = esta etapa não abre sozinha (antes de "Em produção", ou a Dani desligou na tela Mensagens).
+    /// </summary>
+    public string? MensagemAutomatica(Pedido pedido)
+    {
+        var chave = pedido.Status switch
+        {
+            StatusPedido.EmProducao => "EmProducao",
+            StatusPedido.Pronto => "Pronto",
+            StatusPedido.Entregue => "Entregue",
+            _ => null
+        };
+        return chave is not null && AbreAutomatico(chave) ? Pedido(pedido) : null;
+    }
 
     /// <summary>Chamar depois de salvar a tela "Mensagens" (relê do banco na próxima mensagem).</summary>
     public void Recarregar()
     {
-        lock (trava) personalizadas = null;
+        lock (trava) salvas = null;
     }
 
-    private Dictionary<string, string> Personalizadas()
+    /// <summary>Linhas salvas na tela "Mensagens" (texto personalizado e/ou opção de abrir sozinho), em memória.</summary>
+    private Dictionary<string, MensagemWhatsApp> Salvas()
     {
         lock (trava)
         {
-            if (personalizadas is not null) return personalizadas;
+            if (salvas is not null) return salvas;
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<PapelariaContext>();
-            personalizadas = db.Mensagens.ToList().ToDictionary(m => m.Chave, m => m.Texto);
-            return personalizadas;
+            salvas = db.Mensagens.AsNoTracking().ToList().ToDictionary(m => m.Chave);
+            return salvas;
         }
     }
 
@@ -103,27 +128,56 @@ public class MensagensWhatsApp(IServiceScopeFactory scopes, IConfiguration confi
             StatusPedido.Entregue => pedido.ValorRestante > 0 ? "Cobranca" : "Entregue",
             _ => null
         };
-        return chave is null ? $"Oi, {PrimeiroNome(pedido.Cliente?.Nome)}!" : Preencher(Texto(chave), ValoresPedido(pedido));
+        return chave is null ? $"Oi, {ValoresCliente(pedido.Cliente)["nome"]}!" : Preencher(Texto(chave), ValoresPedido(pedido));
     }
 
     /// <summary>Mensagem que acompanha o orçamento em PDF.</summary>
     public string OrcamentoPdf(Pedido pedido) => Preencher(Texto("OrcamentoPdf"), ValoresPedido(pedido));
 
     /// <summary>Mensagem de aniversário da cliente.</summary>
-    public string Aniversario(Cliente cliente) => Preencher(Texto("Aniversario"), ValoresCliente(cliente.Nome));
+    public string Aniversario(Cliente cliente) => Preencher(Texto("Aniversario"), ValoresCliente(cliente));
 
     // ------------------------------------------------------------------ variáveis
 
-    private Dictionary<string, string> ValoresCliente(string? nome) => new()
+    /// <summary>Coroa do selo de cliente fiel, colocada ao lado do nome nas mensagens.</summary>
+    public const string Coroa = "\U0001F451"; // 👑
+
+    /// <summary>
+    /// {nome} e {nome_completo}. Para cliente fiel (marcada no cadastro ou com 3+ pedidos), o nome vai com a coroa: "Ana 👑".
+    /// </summary>
+    private Dictionary<string, string> ValoresCliente(Cliente? cliente)
     {
-        ["nome"] = PrimeiroNome(nome),
-        ["nome_completo"] = (nome ?? "").Trim(),
-        ["atelier"] = config["Atelier:Nome"] ?? "Atelier de Papel"
-    };
+        var coroa = EhFiel(cliente) ? " " + Coroa : "";
+        return new()
+        {
+            ["nome"] = PrimeiroNome(cliente?.Nome) + coroa,
+            ["nome_completo"] = (cliente?.Nome ?? "").Trim() + coroa,
+            ["atelier"] = config["Atelier:Nome"] ?? "Atelier de Papel"
+        };
+    }
+
+    /// <summary>
+    /// Cliente fiel? Se o sistema ainda não contou os pedidos dela, conta no banco agora
+    /// (e guarda na própria cliente, para não contar de novo na mesma tela).
+    /// Não confia na lista Pedidos: numa lista de pedidos, ela pode ter só alguns pedidos carregados.
+    /// </summary>
+    private bool EhFiel(Cliente? cliente)
+    {
+        if (cliente is null) return false;
+        if (cliente.Recorrente) return true;
+        if (cliente.QuantidadePedidos is null && cliente.Id > 0)
+        {
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<PapelariaContext>();
+            cliente.QuantidadePedidos = db.Pedidos.Count(p =>
+                p.ClienteId == cliente.Id && p.Status != StatusPedido.Orcamento && p.Status != StatusPedido.Cancelado);
+        }
+        return (cliente.QuantidadePedidos ?? 0) >= Cliente.PedidosParaSerFiel;
+    }
 
     private Dictionary<string, string> ValoresPedido(Pedido p)
     {
-        var valores = ValoresCliente(p.Cliente?.Nome);
+        var valores = ValoresCliente(p.Cliente);
         valores["pedido"] = p.Id.ToString();
         valores["produtos"] = p.Resumo;
         valores["total"] = Real(p.ValorTotal);

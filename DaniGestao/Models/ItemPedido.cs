@@ -19,8 +19,11 @@ public class ItemPedido
     /// <summary>Produto do catálogo escolhido (vazio quando foi digitado um produto fora do catálogo).</summary>
     public int? ProdutoId { get; set; }
 
-    /// <summary>Tempo de produção de UMA peça (cópia da ficha do produto quando o pedido foi salvo).</summary>
-    public int TempoPrevistoMinutos { get; set; }
+    /// <summary>
+    /// Tempo de produção de UMA unidade (cópia da ficha do produto quando o pedido foi salvo).
+    /// Com casas decimais: num lote de 4 peças feito em 50 min, cada unidade leva 12,5 min.
+    /// </summary>
+    public double TempoPrevistoMinutos { get; set; }
 
     [Display(Name = "Qtd.")]
     [Range(1, 10000, ErrorMessage = "A quantidade deve ser de 1 a 10.000.")]
@@ -50,5 +53,5 @@ public class ItemPedido
 
     [NotMapped] public decimal Subtotal => Quantidade * PrecoUnitario;
 
-    [NotMapped] public int TempoPrevistoTotal => Quantidade * TempoPrevistoMinutos;
+    [NotMapped] public int TempoPrevistoTotal => (int)Math.Round(Quantidade * TempoPrevistoMinutos);
 }

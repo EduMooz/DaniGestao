@@ -15,6 +15,7 @@
     <p class="eyebrow"><a asp-action="Index">Pedidos</a> / #@Model.Id</p>
     <h1 class="page-title">@Model.Cliente?.Nome <small class="text-muted-ink">· @Model.Resumo</small>
       @if (Model.Urgente) { <span class="selo-urgente"><i class="bi bi-lightning-charge-fill"></i> Urgente</span> }
+      @if (Model.Historico) { <span class="selo-historico" title="Cadastrado só para histórico: não mexe no estoque de hoje"><i class="bi bi-clock-history"></i> Pedido antigo</span> }
     </h1>
   </div>
   <div class="d-flex gap-2 flex-wrap">
@@ -236,7 +237,15 @@ else
           }
         }
       </div>
-      @if (Model.Materiais.Count == 0)
+      @if (Model.Materiais.Count == 0 && Model.CustoInformado is not null)
+      {
+        <!-- Pedido importado da planilha: não tem lista de materiais, mas tem o custo anotado pela Dani -->
+        <ul class="resumo-list">
+          <li><span>Custo anotado na planilha <small class="text-muted-ink">(material, frete e taxas)</small></span><strong>@Model.CustoInformado.Value.ToString("C")</strong></li>
+          <li><span>Sobra (valor − custo)</span><strong>@((Model.ValorTotal - Model.CustoInformado.Value).ToString("C"))</strong></li>
+        </ul>
+      }
+      else if (Model.Materiais.Count == 0)
       {
         <p class="empty-line">Nenhum material. Escolha produtos do catálogo com ficha de custo ou <a asp-action="Editar" asp-route-id="@Model.Id">adicione materiais extras</a>.</p>
       }
@@ -299,7 +308,7 @@ else
           {
             <a asp-controller="Clientes" asp-action="Detalhes" asp-route-id="@Model.ClienteId" class="fw-bold">@Model.Cliente.Nome</a>
             <span class="text-muted-ink ms-2">@Model.Cliente.Telefone</span>
-            @if (Model.Cliente.Recorrente) { <span class="mini-badge">recorrente</span> }
+            @if (Model.Cliente.Fiel) { <partial name="_SeloFiel" /> }
           }
         </dd>
         <dt>Status</dt>

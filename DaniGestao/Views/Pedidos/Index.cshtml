@@ -27,11 +27,14 @@
     <h1 class="page-title">Pedidos <span class="count">@Model.Count</span></h1>
   </div>
   <div class="head-acoes">
-    <a class="btn btn-primaria" asp-action="Novo"><i class="bi bi-plus-lg me-1"></i> Novo pedido</a>
+    <div class="d-flex gap-2 flex-wrap justify-content-end">
+      <a class="btn btn-outline-paper" asp-controller="Importacao" asp-action="Index"><i class="bi bi-file-earmark-spreadsheet me-1"></i> Importar planilha</a>
+      <a class="btn btn-primaria" asp-action="Novo"><i class="bi bi-plus-lg me-1"></i> Novo pedido</a>
+    </div>
     <form method="get" class="search-bar">
       <input type="hidden" name="filtro" value="@filtro">
       <i class="bi bi-search"></i>
-      <input type="search" name="busca" value="@busca" class="form-control" placeholder="Cliente, produto ou personalização...">
+      <input type="search" name="busca" value="@busca" class="form-control" placeholder="Nº do pedido, cliente, produto ou personalização...">
       <button type="submit" class="btn btn-ink">Buscar</button>
       @if (!string.IsNullOrWhiteSpace(busca))
       {

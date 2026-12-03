@@ -30,9 +30,11 @@ public class ConfiguracaoPrecificacao
     public decimal PercentualLucroPadrao { get; set; } = 30m;
 
     /// <summary>
-    /// Diferença entre o preço no cartão e no Pix. Na planilha: preço de venda aplicado = preço final ÷ 0,85 (15%).
+    /// Tarifa bancária cobrada sobre a venda. Na planilha: preço de venda aplicado = preço final ÷ 0,85 (15%),
+    /// para que, depois da tarifa, sobre o preço final com lucro.
+    /// (O nome no código continua PercentualCartao para não precisar renomear a coluna do banco.)
     /// </summary>
-    [Display(Name = "% do cartão (diferença para o Pix)")]
+    [Display(Name = "Tarifa bancária (%)")]
     [Range(0.0, 95.0, ErrorMessage = "Informe de 0% a 95%.")]
     public decimal PercentualCartao { get; set; } = 15m;
 
@@ -116,8 +118,36 @@ public class ParametrosPreco
         PercentualCartao = cfg.PercentualCartao
     };
 
-    /// <summary>Calcula o preço de uma peça (mesmas fórmulas da aba "Precificação de Produtos").</summary>
-    public CalculoPreco Calcular(int minutos, decimal percentualLucro, decimal custoMateriais)
+    /// <summary>
+    /// Calcula o preço (mesmas fórmulas da aba "Precificação de Produtos").
+    /// Tempo e materiais são os da ficha: de UMA peça, ou do LOTE inteiro quando pecasPorLote &gt; 1.
+    /// No lote, a conta é feita para o lote e o resultado é dividido pelo número de peças (preço por unidade),
+    /// como a Dani faz na planilha (ex.: lote de 5 sacolinhas: R$ 135,51 ÷ 5 = R$ 27,10 cada).
+    /// </summary>
+    public CalculoPreco Calcular(int minutos, decimal percentualLucro, decimal custoMateriais, int pecasPorLote = 1)
+    {
+        var pecas = Math.Max(1, pecasPorLote);
+        var resultadoLote = CalcularLote(minutos, percentualLucro, custoMateriais);
+        if (pecas == 1) return resultadoLote;
+
+        // Por unidade: cada valor do lote dividido pelo número de peças
+        return new CalculoPreco
+        {
+            Minutos = minutos,
+            PecasPorLote = pecas,
+            SalarioProporcional = resultadoLote.SalarioProporcional / pecas,
+            CustoFixoProporcional = resultadoLote.CustoFixoProporcional / pecas,
+            CustoMateriais = resultadoLote.CustoMateriais / pecas,
+            CustoTotal = resultadoLote.CustoTotal / pecas,
+            PercentualLucro = percentualLucro,
+            Margem = resultadoLote.Margem / pecas,
+            PrecoFinal = resultadoLote.PrecoFinal / pecas,
+            PrecoSugerido = resultadoLote.PrecoSugerido / pecas
+        };
+    }
+
+    /// <summary>A conta da planilha para o que está na ficha (uma peça ou o lote inteiro).</summary>
+    private CalculoPreco CalcularLote(int minutos, decimal percentualLucro, decimal custoMateriais)
     {
         var salario = minutos * MaoDeObraMinuto;           // tempo × mão de obra/minuto
         var fixo = minutos * CustoFixoMinuto;              // tempo × custo fixo/minuto
@@ -125,8 +155,8 @@ public class ParametrosPreco
         var lucro = Math.Clamp(percentualLucro, 0m, 95m) / 100m;
         var margem = custo / (1 - lucro) - custo;          // =SEERRO((H6/(1-H9))-H6;0)
         var final = custo + margem;                        // preço final com lucro (Pix)
-        var cartao = Math.Clamp(PercentualCartao, 0m, 95m) / 100m;
-        var venda = final / (1 - cartao);                  // preço de venda (cartão) = final ÷ 0,85
+        var tarifa = Math.Clamp(PercentualCartao, 0m, 95m) / 100m;
+        var venda = final / (1 - tarifa);                  // preço de venda aplicado = final ÷ 0,85 (tarifa bancária 15%)
 
         return new CalculoPreco
         {
@@ -143,10 +173,14 @@ public class ParametrosPreco
     }
 }
 
-/// <summary>Resultado do cálculo de preço de uma peça.</summary>
+/// <summary>Resultado do cálculo de preço. Os valores são sempre POR UNIDADE (no lote, já divididos).</summary>
 public class CalculoPreco
 {
+    /// <summary>Tempo da ficha (da peça, ou do lote inteiro).</summary>
     public int Minutos { get; init; }
+
+    /// <summary>1 = ficha de uma peça; mais que 1 = ficha de um lote com essa quantidade de peças iguais.</summary>
+    public int PecasPorLote { get; init; } = 1;
     public decimal SalarioProporcional { get; init; }
     public decimal CustoFixoProporcional { get; init; }
     public decimal CustoMateriais { get; init; }
@@ -157,8 +191,16 @@ public class CalculoPreco
     /// <summary>Preço final com lucro (o preço no Pix).</summary>
     public decimal PrecoFinal { get; init; }
 
-    /// <summary>Preço de venda sugerido (no cartão) = preço final ÷ (1 − % do cartão).</summary>
+    /// <summary>Preço de venda sugerido = preço final ÷ (1 − tarifa bancária).</summary>
     public decimal PrecoSugerido { get; init; }
+
+    // Totais do lote inteiro (iguais aos valores por unidade quando a ficha é de uma peça)
+    public decimal CustoTotalLote => CustoTotal * PecasPorLote;
+    public decimal PrecoFinalLote => PrecoFinal * PecasPorLote;
+    public decimal PrecoSugeridoLote => PrecoSugerido * PecasPorLote;
+
+    /// <summary>Tempo de produção de UMA unidade (no lote, o tempo do lote dividido pelas peças).</summary>
+    public double MinutosPorUnidade => (double)Minutos / PecasPorLote;
 
     /// <summary>Markup real do preço aplicado: (preço aplicado ÷ custo) − 1.</summary>
     public decimal MarkupReal(decimal precoAplicado) => CustoTotal > 0 ? precoAplicado / CustoTotal - 1 : 0;

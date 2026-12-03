@@ -142,10 +142,13 @@ public static class DbInicializador
         AdicionarColunaSeFaltar(db, "ConfiguracoesPrecificacao", "ValorTaxaUrgencia", "TEXT NOT NULL DEFAULT '15.0'");
         AdicionarColunaSeFaltar(db, "Pedidos", "TaxaUrgencia", "TEXT NOT NULL DEFAULT '0.0'");
         AdicionarColunaSeFaltar(db, "Produtos", "TempoProducaoMinutos", "INTEGER NOT NULL DEFAULT 0");
+        AdicionarColunaSeFaltar(db, "Produtos", "PecasPorLote", "INTEGER NOT NULL DEFAULT 1");
         AdicionarColunaSeFaltar(db, "Produtos", "PercentualLucro", "TEXT NOT NULL DEFAULT '30.0'");
         AdicionarColunaSeFaltar(db, "ItensPedido", "ProdutoId", "INTEGER NULL");
-        AdicionarColunaSeFaltar(db, "ItensPedido", "TempoPrevistoMinutos", "INTEGER NOT NULL DEFAULT 0");
+        AdicionarColunaSeFaltar(db, "ItensPedido", "TempoPrevistoMinutos", "REAL NOT NULL DEFAULT 0");
         AdicionarColunaSeFaltar(db, "Pedidos", "TempoRealMinutos", "INTEGER NULL");
+        AdicionarColunaSeFaltar(db, "Pedidos", "Historico", "INTEGER NOT NULL DEFAULT 0");
+        AdicionarColunaSeFaltar(db, "Pedidos", "CustoInformado", "TEXT NULL");
         AdicionarColunaSeFaltar(db, "Materiais", "ControlaEstoque", "INTEGER NOT NULL DEFAULT 1");
         // Materiais de pedidos antigos foram escolhidos à mão: ficam como "extra" (DEFAULT 1) e não são recalculados
         AdicionarColunaSeFaltar(db, "PedidoMateriais", "Extra", "INTEGER NOT NULL DEFAULT 1");
@@ -159,6 +162,7 @@ public static class DbInicializador
             );
             """);
         db.Database.ExecuteSqlRaw("""CREATE UNIQUE INDEX IF NOT EXISTS "IX_MensagensWhatsApp_Chave" ON "MensagensWhatsApp" ("Chave");""");
+        AdicionarColunaSeFaltar(db, "MensagensWhatsApp", "AbrirAutomatico", "INTEGER NULL");
 
         ConverterUnidadesAntigas(db);
     }

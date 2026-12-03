@@ -34,5 +34,5 @@ public static class PrecificacaoDados
 
     /// <summary>Cálculo completo do preço do produto (os materiais da ficha precisam estar carregados).</summary>
     public static CalculoPreco Calcular(ParametrosPreco parametros, Produto produto) =>
-        parametros.Calcular(produto.TempoProducaoMinutos, produto.PercentualLucro, CustoMateriais(produto));
+        parametros.Calcular(produto.TempoProducaoMinutos, produto.PercentualLucro, CustoMateriais(produto), produto.PecasPorLote);
 }

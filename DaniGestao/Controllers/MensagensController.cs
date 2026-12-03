@@ -14,10 +14,15 @@ public class MensagensController(PapelariaContext db, MensagensWhatsApp mensagen
 {
     public IActionResult Index() => View();
 
-    /// <summary>Salva todas as mensagens. Texto vazio ou igual ao padrão = usa o texto padrão.</summary>
+    /// <summary>
+    /// Salva todas as mensagens. Texto vazio ou igual ao padrão = usa o texto padrão.
+    /// "automaticas" = chaves das etapas com a chave "Abrir o WhatsApp sozinho" ligada
+    /// (checkbox desmarcado não é enviado pelo navegador, por isso vem a lista das ligadas).
+    /// </summary>
     [HttpPost]
-    public async Task<IActionResult> Salvar(Dictionary<string, string?> textos)
+    public async Task<IActionResult> Salvar(Dictionary<string, string?> textos, List<string>? automaticas)
     {
+        automaticas ??= [];
         var existentes = await db.Mensagens.ToDictionaryAsync(m => m.Chave);
         var longas = new List<string>();
 
@@ -32,14 +37,22 @@ public class MensagensController(PapelariaContext db, MensagensWhatsApp mensagen
                 continue;
             }
 
-            if (texto == "" || texto == tipo.TextoPadrao)
+            if (texto == tipo.TextoPadrao) texto = ""; // igual ao padrão = não precisa guardar
+
+            // Abrir sozinho: só guarda quando é diferente do padrão (ligado). Null = padrão.
+            bool? abrir = MensagensWhatsApp.ChavesAutomaticas.Contains(tipo.Chave) && !automaticas.Contains(tipo.Chave) ? false : null;
+
+            if (texto == "" && abrir is null)
             {
-                if (salva is not null) db.Mensagens.Remove(salva);
+                if (salva is not null) db.Mensagens.Remove(salva); // tudo no padrão: apaga a linha
             }
             else if (salva is null)
-                db.Mensagens.Add(new MensagemWhatsApp { Chave = tipo.Chave, Texto = texto });
+                db.Mensagens.Add(new MensagemWhatsApp { Chave = tipo.Chave, Texto = texto, AbrirAutomatico = abrir });
             else
+            {
                 salva.Texto = texto;
+                salva.AbrirAutomatico = abrir;
+            }
         }
 
         await db.SaveChangesAsync();
@@ -48,7 +61,7 @@ public class MensagensController(PapelariaContext db, MensagensWhatsApp mensagen
         if (longas.Count > 0)
             Erro($"Não salvas (passaram de 1.000 caracteres): {string.Join(", ", longas)}. As outras foram salvas.");
         else
-            Sucesso("Mensagens salvas! O botão do WhatsApp já usa os textos novos.");
+            Sucesso("Mensagens salvas! O WhatsApp já usa os textos e as opções novas.");
         return RedirectToAction(nameof(Index));
     }
 
@@ -62,7 +75,9 @@ public class MensagensController(PapelariaContext db, MensagensWhatsApp mensagen
         var salva = await db.Mensagens.FirstOrDefaultAsync(m => m.Chave == chave);
         if (salva is not null)
         {
-            db.Mensagens.Remove(salva);
+            // Volta só o texto; a opção "abrir sozinho" continua como estava
+            if (salva.AbrirAutomatico is null) db.Mensagens.Remove(salva);
+            else salva.Texto = "";
             await db.SaveChangesAsync();
             mensagens.Recarregar();
         }

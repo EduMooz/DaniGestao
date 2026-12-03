@@ -68,9 +68,10 @@
                     <span class="fw-bold">@p.Nome</span>
                     @if (!p.Ativo) { <span class="mini-badge">inativo</span> }
                     @if (!temFicha) { <span class="mini-badge" title="Sem tempo e sem materiais: o sistema não consegue sugerir o preço">sem ficha</span> }
+                    @if (p.PecasPorLote > 1) { <span class="mini-badge" title="A ficha é de um lote; os preços mostrados são por unidade">lote de @p.PecasPorLote</span> }
                     <small class="d-block text-muted-ink">@(string.Join(" · ", new[] { p.Categoria, p.Descricao }.Where(x => !string.IsNullOrWhiteSpace(x))))</small>
                   </td>
-                  <td class="text-end text-nowrap d-none d-lg-table-cell">@(p.TempoProducaoMinutos > 0 ? p.TempoProducaoMinutos.ComoTempo() : "—")</td>
+                  <td class="text-end text-nowrap d-none d-lg-table-cell">@(p.TempoProducaoMinutos > 0 ? p.TempoProducaoMinutos.ComoTempo() + (p.PecasPorLote > 1 ? " / lote" : "") : "—")</td>
                   <td class="text-end text-nowrap">@(temFicha && calc is not null ? calc.CustoTotal.ToString("C") : "—")</td>
                   <td class="text-end text-nowrap d-none d-md-table-cell">@(temFicha ? sugerido.ToString("C") : "—")</td>
                   <td class="text-end text-nowrap">

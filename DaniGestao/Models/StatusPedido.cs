@@ -29,8 +29,8 @@ public enum CondicaoPagamento
     /// <summary>Pedidos grandes: 50% de entrada e 50% na entrega.</summary>
     [Display(Name = "50% entrada + 50% na entrega")] Metade = 1,
 
-    /// <summary>Clientes recorrentes: pagam depois.</summary>
-    [Display(Name = "Pagar depois (cliente recorrente)")] Depois = 2
+    /// <summary>Clientes fiéis (marcadas no cadastro): pagam depois.</summary>
+    [Display(Name = "Pagar depois (cliente fiel)")] Depois = 2
 }
 
 /// <summary>Meio usado em um pagamento.</summary>
@@ -105,7 +105,7 @@ public static class EnumExtensions
     {
         CondicaoPagamento.Antecipado => "Pagamento total antes de começar (arte e produção).",
         CondicaoPagamento.Metade => "50% de entrada para começar e 50% na entrega.",
-        CondicaoPagamento.Depois => "Cliente recorrente: paga depois da entrega.",
+        CondicaoPagamento.Depois => "Cliente fiel: paga depois da entrega.",
         _ => ""
     };
 

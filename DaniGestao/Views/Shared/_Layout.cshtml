@@ -66,6 +66,7 @@
 
         <div class="app-nav app-nav-bottom">
           <span class="app-user"><i class="bi bi-person-circle"></i> @User.Identity?.Name</span>
+          <a class="@Ativo("Importacao")" asp-controller="Importacao" asp-action="Index"><i class="bi bi-file-earmark-spreadsheet"></i> Importar planilha</a>
           <a class="@Ativo("Backup")" asp-controller="Backup" asp-action="Index"><i class="bi bi-cloud-arrow-up"></i> Backup</a>
           <a class="@Ativo("Conta")" asp-controller="Conta" asp-action="AlterarSenha"><i class="bi bi-key"></i> Alterar senha</a>
           <form asp-controller="Conta" asp-action="Sair" method="post">

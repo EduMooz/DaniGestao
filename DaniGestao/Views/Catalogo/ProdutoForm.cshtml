@@ -61,7 +61,7 @@
 
       <!-- Ficha de custo -->
       <section class="paper-card mb-4">
-        <h2 class="block-title"><span class="passo">2</span> Ficha de custo <small class="text-muted-ink fw-normal">(uma peça)</small></h2>
+        <h2 class="block-title"><span class="passo">2</span> Ficha de custo <small class="text-muted-ink fw-normal" id="fichaDe">(uma peça)</small></h2>
         <div class="row g-3 mb-3">
           <div class="col-6 col-md-4">
             <label asp-for="TempoProducaoMinutos" class="form-label"></label>
@@ -71,6 +71,15 @@
             </div>
             <small class="text-muted-ink" id="tempoTexto"></small>
             <span asp-validation-for="TempoProducaoMinutos" class="text-danger small d-block"></span>
+          </div>
+          <div class="col-6 col-md-4">
+            <label asp-for="PecasPorLote" class="form-label"></label>
+            <div class="input-group">
+              <input asp-for="PecasPorLote" class="form-control text-end" type="number" min="1" max="10000" id="campoPecas">
+              <span class="input-group-text">peça(s)</span>
+            </div>
+            <small class="text-muted-ink">1 = ficha de uma peça. Lote (ex.: 5 sacolinhas iguais): tempo e materiais do lote inteiro.</small>
+            <span asp-validation-for="PecasPorLote" class="text-danger small d-block"></span>
           </div>
           <div class="col-6 col-md-4">
             <label asp-for="PercentualLucro" class="form-label"></label>
@@ -166,13 +175,20 @@
             <li><span>Salário proporcional <small class="d-block text-muted-ink" id="detSalario"></small></span><strong id="vSalario">—</strong></li>
             <li><span>Custo fixo proporcional <small class="d-block text-muted-ink" id="detFixo"></small></span><strong id="vFixo">—</strong></li>
             <li><span>Materiais</span><strong id="vMateriais">—</strong></li>
-            <li class="destaque"><span>Custo total da peça</span><strong id="vCusto">—</strong></li>
+            <li class="destaque"><span id="rotuloCusto">Custo total da peça</span><strong id="vCusto">—</strong></li>
             <li><span>Margem de lucro <small class="text-muted-ink" id="detLucro"></small></span><strong id="vMargem">—</strong></li>
             <li><span>Preço final com lucro <small class="d-block text-muted-ink">no Pix</small></span><strong id="vFinal">—</strong></li>
             <li class="destaque"><span>Preço de venda sugerido <small class="d-block text-muted-ink" id="detCartao"></small></span><strong id="vSugerido">—</strong></li>
           </ul>
 
-          <label asp-for="PrecoPadrao" class="form-label mt-3"></label>
+          <!-- Só aparece quando a ficha é de um lote: o preço de cada unidade (como na planilha da Dani) -->
+          <div class="por-unidade d-none" id="porUnidade">
+            <span class="por-unidade-titulo">Por unidade <small id="pecasTexto"></small></span>
+            <div class="d-flex justify-content-between"><span>Cartão</span><strong id="vUnidCartao">—</strong></div>
+            <div class="d-flex justify-content-between"><span>Pix</span><strong id="vUnidPix">—</strong></div>
+          </div>
+
+          <label asp-for="PrecoPadrao" class="form-label mt-3"></label> <small class="text-muted-ink d-none" id="rotuloPorUnidade">(por unidade)</small>
           <div class="input-group">
             <input name="PrecoPadrao" id="campoPreco" value="@Model.PrecoPadrao.ToString("0.00", ptBR)" class="form-control text-end fw-bold" type="text" inputmode="decimal" placeholder="0,00" data-dinheiro>
             <button type="button" class="btn btn-outline-ink" id="btnUsarSugerido" title="Usar o preço sugerido">Usar sugerido</button>

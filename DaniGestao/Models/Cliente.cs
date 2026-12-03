@@ -45,8 +45,11 @@ public class Cliente
     [DataType(DataType.Date)]
     public DateTime? Aniversario { get; set; }
 
-    /// <summary>Cliente frequente: pode pagar depois da entrega.</summary>
-    [Display(Name = "Cliente recorrente (pode pagar depois)")]
+    /// <summary>
+    /// Cliente fiel marcada à mão: pode pagar depois da entrega.
+    /// (O nome da coluna continua "Recorrente" para não precisar mexer no banco; na tela aparece "Cliente fiel".)
+    /// </summary>
+    [Display(Name = "Cliente fiel (pode pagar depois)")]
     public bool Recorrente { get; set; }
 
     [Display(Name = "Observações")]
@@ -56,6 +59,23 @@ public class Cliente
     public DateTime CadastradoEm { get; set; } = DateTime.Now;
 
     public List<Pedido> Pedidos { get; set; } = [];
+
+    /// <summary>A partir de quantos pedidos a cliente ganha o selo de cliente fiel (a coroa).</summary>
+    public const int PedidosParaSerFiel = 3;
+
+    /// <summary>
+    /// Quantidade de pedidos confirmados (sem orçamentos e cancelados), quando o sistema já contou no banco.
+    /// Vazio = conta pela lista Pedidos (só vale quando os pedidos da cliente foram carregados).
+    /// </summary>
+    [NotMapped]
+    public int? QuantidadePedidos { get; set; }
+
+    /// <summary>
+    /// Cliente fiel (selo da coroa 👑): marcada à mão no cadastro OU com 3 pedidos confirmados ou mais.
+    /// </summary>
+    [NotMapped]
+    public bool Fiel => Recorrente ||
+        (QuantidadePedidos ?? Pedidos.Count(p => p.Status is not (StatusPedido.Orcamento or StatusPedido.Cancelado))) >= PedidosParaSerFiel;
 
     /// <summary>Endereço completo em uma linha (endereço + cidade).</summary>
     [NotMapped]

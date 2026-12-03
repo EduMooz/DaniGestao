@@ -35,9 +35,17 @@ public class Produto
 
     // ---- Ficha de custo (aba "Precificação de Produtos" da planilha) ----
 
-    [Display(Name = "Tempo de produção da peça (min)")]
+    [Display(Name = "Tempo de produção (min)")]
     [Range(0, 100000, ErrorMessage = "Informe o tempo em minutos (0 a 100.000).")]
     public int TempoProducaoMinutos { get; set; }
+
+    /// <summary>
+    /// 1 = a ficha (tempo e materiais) é de UMA peça. Mais que 1 = a ficha é de um LOTE de peças iguais
+    /// (ex.: 5 sacolinhas): o preço, os materiais e o tempo de cada unidade são divididos por esse número.
+    /// </summary>
+    [Display(Name = "Peças por lote")]
+    [Range(1, 10000, ErrorMessage = "Informe de 1 a 10.000 peças.")]
+    public int PecasPorLote { get; set; } = 1;
 
     [Display(Name = "% de lucro pretendido")]
     [Range(0.0, 95.0, ErrorMessage = "O lucro deve ser de 0% a 95%.")]

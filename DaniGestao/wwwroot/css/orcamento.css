@@ -30,6 +30,11 @@ body { margin: 0; font-family: "DM Sans", system-ui, sans-serif; color: var(--in
 .acao.whats { background: #25D366; color: #fff; }
 .acao.whats:hover { background: #1EBE5A; }
 .dica-acoes { max-width: 210mm; margin: 14px auto 0; padding: 0 4px; color: var(--ink-soft); font-size: .88rem; }
+.dica-acoes kbd, .aviso-whats kbd { background: #fff; color: var(--ink); border: 1px solid rgba(0, 0, 0, .2); border-bottom-width: 2px; border-radius: 6px; padding: 0 .35rem; font-size: .8rem; font-family: inherit; }
+.aviso-whats { max-width: 210mm; margin: 12px auto 0; padding: 12px 16px; border-radius: 14px; font-size: .92rem; line-height: 1.5; }
+.aviso-whats.ok { background: #DCF5E3; color: #1D5B33; }
+.aviso-whats.atencao { background: #FBEFCB; color: #6B4F0E; }
+.aviso-whats small { display: block; opacity: .8; margin-top: 2px; }
 
 /* ---------- Folha A4 ---------- */
 .folha {
@@ -43,10 +48,7 @@ body { margin: 0; font-family: "DM Sans", system-ui, sans-serif; color: var(--in
   padding-bottom: 14px; border-bottom: 3px solid var(--lilas);
 }
 .marca { display: flex; align-items: center; gap: 12px; }
-.marca-d {
-  width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; flex: 0 0 auto;
-  background: var(--lilas); color: #fff; font: italic 600 2rem "Fraunces", Georgia, serif; transform: rotate(-6deg);
-}
+.marca-logo { width: 56px; height: 56px; border-radius: 14px; flex: 0 0 auto; object-fit: contain; }
 .marca h1 { margin: 0; font: 600 1.35rem "Fraunces", Georgia, serif; color: var(--lilas-profundo); }
 .manuscrito { margin: 0; font-family: "Caveat", cursive; font-size: 1.3rem; color: var(--lilas-escuro); }
 
@@ -93,9 +95,13 @@ body { margin: 0; font-family: "DM Sans", system-ui, sans-serif; color: var(--in
 @media print {
   @page { size: A4; margin: 0; }
   body { background: #fff; }
-  .barra-acoes, .dica-acoes { display: none !important; }
+  .barra-acoes, .dica-acoes, .aviso-whats { display: none !important; }
   .folha { margin: 0; box-shadow: none; }
 }
 
 /* Durante a geração do PDF: sem altura mínima/sombra (evita página em branco extra) */
 .folha.gerando-pdf { min-height: 0; margin: 0 auto; box-shadow: none; }
+
+/* Selo de cliente fiel ao lado do nome da cliente */
+.selo-fiel { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 9px 1px 7px; border-radius: 999px; background: #FFF4D1; color: #8A6A00; font-size: .75rem; font-weight: 700; vertical-align: middle; }
+.selo-fiel svg { width: 15px; height: 15px; fill: #D4A017; }

@@ -19,6 +19,8 @@
   const campoUrgencia = document.getElementById("campoUrgencia");
   const detalheTotal = document.getElementById("detalheTotal");
   const avisoStatus = document.getElementById("avisoStatus");
+  const campoHistorico = document.getElementById("campoHistorico"); // pedido antigo: não mexe no estoque
+  const ehHistorico = () => campoHistorico?.checked === true;
   const jaPago = parseFloat(form.dataset.jaPago || "0") || 0; // pagamentos já registrados (edição)
   const percentualCartao = parseFloat(form.dataset.cartao || "0") || 0; // diferença cartão × Pix
   const clientes = window.clientesInfo || {};
@@ -136,8 +138,10 @@
       const ficha = fichas[card.querySelector('[data-campo="ProdutoId"]').value];
       const qtd = parseInt(card.querySelector('[data-campo="Quantidade"]').value, 10) || 0;
       if (!ficha || qtd <= 0) return;
-      minutos += (ficha.tempo || 0) * qtd;
-      ficha.materiais.forEach((m) => (mapa[m.id] = (mapa[m.id] || 0) + m.qtd * qtd));
+      // Ficha de lote (ex.: 5 sacolinhas): tempo e materiais da ficha ÷ peças do lote, × quantidade pedida
+      const pecas = Math.max(1, ficha.pecas || 1);
+      minutos += ((ficha.tempo || 0) * qtd) / pecas;
+      ficha.materiais.forEach((m) => (mapa[m.id] = (mapa[m.id] || 0) + (m.qtd * qtd) / pecas));
     });
     return { mapa, minutos };
   };
@@ -146,6 +150,7 @@
     const info = infoMateriais[idMaterial];
     if (!info) return { texto: "—", falta: false };
     if (!info.controla) return { texto: "sem controle de estoque", falta: false };
+    if (ehHistorico()) return { texto: "pedido antigo: não mexe no estoque", falta: false };
     const texto = `${qtdTexto(info.estoque)} ${info.sigla}`;
     const falta = precisa > info.estoque + 0.0001;
     return { texto: falta ? `${texto} — insuficiente` : texto, falta };
@@ -154,7 +159,7 @@
   function atualizarFicha() {
     const { mapa, minutos } = materiaisDaFicha();
     if (tempoPrevistoEl) tempoPrevistoEl.innerHTML = minutos > 0
-      ? `<i class="bi bi-hourglass-split"></i> Tempo previsto: <strong>${tempoTexto(minutos)}</strong>`
+      ? `<i class="bi bi-hourglass-split"></i> Tempo previsto: <strong>${tempoTexto(Math.round(minutos))}</strong>`
       : "";
 
     // Total necessário por material (ficha + extras)
@@ -307,14 +312,14 @@
       regraBox.innerHTML = `Entrada de <strong>${brl(entrada)}</strong> para começar e <strong>${brl(total - entrada)}</strong> na entrega.`;
     } else if (info && !info.recorrente) {
       regraBox.classList.add("alerta");
-      regraBox.innerHTML = `<strong>Atenção:</strong> este cliente não está marcado como recorrente. "Pagar depois" é só para clientes recorrentes.`;
+      regraBox.innerHTML = `<strong>Atenção:</strong> esta cliente não está marcada como fiel. "Pagar depois" é só para clientes fiéis (marque no cadastro da cliente).`;
     } else {
-      regraBox.innerHTML = `Cliente recorrente: paga <strong>${brl(total)}</strong> depois da entrega.`;
+      regraBox.innerHTML = `Cliente fiel: paga <strong>${brl(total)}</strong> depois da entrega.`;
     }
   }
   campoCondicao.addEventListener("change", atualizarRegra);
 
-  // ---------- Aviso: status "Em produção" sem pagamento (cliente não recorrente) ----------
+  // ---------- Aviso: status "Em produção" sem pagamento (cliente não marcada como fiel) ----------
   // Valores do status: 0 = Orçamento, 1 = Elaboração de arte, 2 = Em produção, 3 = Pronto, 4 = Entregue, 5 = Cancelado
   function atualizarAvisoStatus() {
     if (!campoStatus || !avisoStatus) return;
@@ -324,12 +329,19 @@
     const exigido = condicao === "0" ? total : condicao === "1" ? Math.round((total / 2) * 100) / 100 : 0;
     const pago = jaPago + (campoPagamento ? numero(campoPagamento.value) : 0);
 
-    const bloqueia = info && !info.recorrente && status !== "0" && status !== "5" && pago < exigido;
+    const bloqueia = !ehHistorico() && info && !info.recorrente && status !== "0" && status !== "5" && pago < exigido;
     avisoStatus.innerHTML = bloqueia
-      ? `<i class="bi bi-lock-fill me-1"></i> Cliente não recorrente: falta receber <strong>${brl(exigido - pago)}</strong> para salvar como "${campoStatus.options[campoStatus.selectedIndex].text}". Informe o valor recebido ou deixe como Orçamento.`
+      ? `<i class="bi bi-lock-fill me-1"></i> Cliente não marcada como fiel: falta receber <strong>${brl(exigido - pago)}</strong> para salvar como "${campoStatus.options[campoStatus.selectedIndex].text}". Informe o valor recebido ou deixe como Orçamento.`
       : "";
   }
   campoStatus?.addEventListener("change", atualizarAvisoStatus);
+
+  // Pedido antigo: normalmente já foi entregue, então troca "Orçamento" por "Entregue" ao marcar
+  campoHistorico?.addEventListener("change", () => {
+    if (ehHistorico() && campoStatus && campoStatus.value === "0") campoStatus.value = "4";
+    atualizarAvisoStatus();
+    atualizarFicha();
+  });
   campoPagamento?.addEventListener("input", atualizarAvisoStatus);
 
   campoCliente.addEventListener("change", () => {

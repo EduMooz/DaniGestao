@@ -9,7 +9,10 @@
     <p class="eyebrow">Cadastro</p>
     <h1 class="page-title">Clientes <span class="count">@Model.Count</span></h1>
   </div>
-  <a class="btn btn-primaria" asp-action="Novo"><i class="bi bi-person-plus me-1"></i> Novo cliente</a>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-paper" asp-controller="Importacao" asp-action="Index"><i class="bi bi-file-earmark-spreadsheet me-1"></i> Importar planilha</a>
+    <a class="btn btn-primaria" asp-action="Novo"><i class="bi bi-person-plus me-1"></i> Novo cliente</a>
+  </div>
 </div>
 
 <form method="get" class="search-bar mb-4">
@@ -64,7 +67,7 @@ else
             <tr>
               <td>
                 <a class="fw-bold text-decoration-none" asp-action="Detalhes" asp-route-id="@c.Id">@c.Nome</a>
-                @if (c.Recorrente) { <span class="mini-badge" title="Pode pagar depois">recorrente</span> }
+                @if (c.Fiel) { <partial name="_SeloFiel" /> }
                 @if (!string.IsNullOrWhiteSpace(c.Cpf)) { <small class="d-block text-muted-ink">CPF @c.Cpf</small> }
                 @if (c.Aniversario is DateTime niver && niver.Month == DateTime.Today.Month)
                 {

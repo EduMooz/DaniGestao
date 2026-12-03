@@ -11,7 +11,8 @@ public enum TipoMovimentacao
     [Display(Name = "Saída")] Saida = 2,                 // uso avulso (botão −)
     [Display(Name = "Ajuste")] Ajuste = 3,               // correção da quantidade na edição do material
     [Display(Name = "Baixa de pedido")] BaixaPedido = 4, // pedido entrou "Em produção"
-    [Display(Name = "Devolução de pedido")] DevolucaoPedido = 5 // pedido voltou/foi excluído/lista alterada
+    [Display(Name = "Devolução de pedido")] DevolucaoPedido = 5, // pedido voltou/foi excluído/lista alterada
+    [Display(Name = "Compra (só gasto)")] CompraSemEstoque = 6  // compra antiga ou de item sem controle: entra no relatório, não muda o estoque
 }
 
 public static class TipoMovimentacaoExtensions
@@ -24,6 +25,7 @@ public static class TipoMovimentacaoExtensions
         TipoMovimentacao.Ajuste => "Ajuste",
         TipoMovimentacao.BaixaPedido => "Baixa de pedido",
         TipoMovimentacao.DevolucaoPedido => "Devolução de pedido",
+        TipoMovimentacao.CompraSemEstoque => "Compra (só gasto)",
         _ => tipo.ToString()
     };
 
@@ -35,6 +37,7 @@ public static class TipoMovimentacaoExtensions
         TipoMovimentacao.Ajuste => "bi-sliders",
         TipoMovimentacao.BaixaPedido => "bi-bag-dash",
         TipoMovimentacao.DevolucaoPedido => "bi-arrow-counterclockwise",
+        TipoMovimentacao.CompraSemEstoque => "bi-receipt",
         _ => "bi-circle"
     };
 

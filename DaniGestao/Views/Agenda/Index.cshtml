@@ -1,6 +1,6 @@
 @model AgendaViewModel
 @{
-    ViewData["Title"] = "Agenda de entregas";
+    ViewData["Title"] = "Agenda";
     var mesAtual = new DateTime(Model.Ano, Model.Mes, 1);
     var anterior = mesAtual.AddMonths(-1);
     var seguinte = mesAtual.AddMonths(1);
@@ -13,17 +13,23 @@
   <div>
     <p class="eyebrow">Prazos</p>
     <h1 class="page-title">Agenda de <em>entregas</em></h1>
-    <p class="text-muted-ink mb-0 mt-1">@Model.TotalNoMes entrega(s) em @Model.NomeMes.ToLower(). Clique num pedido para abrir.</p>
+    <p class="text-muted-ink mb-0 mt-1">
+      @Model.TotalNoMes entrega(s)@(Model.MostrarAniversarios ? $" e {Model.AniversariosDoMes.Count} aniversário(s)" : "") em @Model.NomeMes.ToLower().
+      Clique num pedido ou numa cliente para abrir.
+    </p>
   </div>
   <div class="d-flex gap-2 align-items-center flex-wrap">
-    <a class="btn btn-icon-round" asp-action="Index" asp-route-ano="@anterior.Year" asp-route-mes="@anterior.Month" asp-route-entregues="@Model.MostrarEntregues" title="Mês anterior"><i class="bi bi-chevron-left"></i></a>
+    <a class="btn btn-icon-round" asp-action="Index" asp-route-ano="@anterior.Year" asp-route-mes="@anterior.Month" asp-route-entregues="@Model.MostrarEntregues" asp-route-aniversarios="@Model.MostrarAniversarios" title="Mês anterior"><i class="bi bi-chevron-left"></i></a>
     <strong class="agenda-mes">@Model.NomeMes</strong>
-    <a class="btn btn-icon-round" asp-action="Index" asp-route-ano="@seguinte.Year" asp-route-mes="@seguinte.Month" asp-route-entregues="@Model.MostrarEntregues" title="Próximo mês"><i class="bi bi-chevron-right"></i></a>
+    <a class="btn btn-icon-round" asp-action="Index" asp-route-ano="@seguinte.Year" asp-route-mes="@seguinte.Month" asp-route-entregues="@Model.MostrarEntregues" asp-route-aniversarios="@Model.MostrarAniversarios" title="Próximo mês"><i class="bi bi-chevron-right"></i></a>
     @if (mesAtual.Year != hoje.Year || mesAtual.Month != hoje.Month)
     {
-      <a class="btn btn-outline-ink btn-sm" asp-action="Index" asp-route-entregues="@Model.MostrarEntregues">Hoje</a>
+      <a class="btn btn-outline-ink btn-sm" asp-action="Index" asp-route-entregues="@Model.MostrarEntregues" asp-route-aniversarios="@Model.MostrarAniversarios">Hoje</a>
     }
-    <a class="btn btn-outline-ink btn-sm" asp-action="Index" asp-route-ano="@Model.Ano" asp-route-mes="@Model.Mes" asp-route-entregues="@(!Model.MostrarEntregues)">
+    <a class="btn btn-outline-ink btn-sm" asp-action="Index" asp-route-ano="@Model.Ano" asp-route-mes="@Model.Mes" asp-route-entregues="@Model.MostrarEntregues" asp-route-aniversarios="@(!Model.MostrarAniversarios)">
+      <i class="bi @(Model.MostrarAniversarios ? "bi-balloon" : "bi-balloon-heart") me-1"></i>@(Model.MostrarAniversarios ? "Esconder aniversários" : "Mostrar aniversários")
+    </a>
+    <a class="btn btn-outline-ink btn-sm" asp-action="Index" asp-route-ano="@Model.Ano" asp-route-mes="@Model.Mes" asp-route-entregues="@(!Model.MostrarEntregues)" asp-route-aniversarios="@Model.MostrarAniversarios">
       <i class="bi @(Model.MostrarEntregues ? "bi-eye-slash" : "bi-eye") me-1"></i>@(Model.MostrarEntregues ? "Esconder entregues" : "Mostrar entregues")
     </a>
     <a class="btn btn-primaria" asp-controller="Pedidos" asp-action="Novo"><i class="bi bi-plus-lg me-1"></i> Novo pedido</a>
@@ -42,6 +48,7 @@
         @foreach (var dia in Model.Dias)
         {
           var pedidosDoDia = Model.PedidosPorDia.GetValueOrDefault(dia) ?? new List<Pedido>();
+          var aniversariosDoDia = Model.AniversariosPorDia.GetValueOrDefault(dia) ?? new List<Cliente>();
           var foraDoMes = dia.Month != Model.Mes;
           var classes = $"cal-dia{(foraDoMes ? " fora" : "")}{(dia == hoje ? " hoje" : "")}{(dia.DayOfWeek is DayOfWeek.Sunday ? " domingo" : "")}";
           <div class="@classes">
@@ -49,6 +56,13 @@
               <span>@dia.Day</span>
               @if (pedidosDoDia.Count > 0) { <small>@pedidosDoDia.Count</small> }
             </div>
+            @foreach (var c in aniversariosDoDia)
+            {
+              <a class="cal-aniversario" asp-controller="Clientes" asp-action="Detalhes" asp-route-id="@c.Id" title="Aniversário de @c.Nome">
+                <i class="bi bi-balloon-heart"></i>
+                <span>@WhatsApp.PrimeiroNome(c.Nome)</span>
+              </a>
+            }
             @foreach (var p in pedidosDoDia.Take(maximoPorDia))
             {
               <a class="cal-pedido @p.Status.Css() @(p.Atrasado ? "atrasado" : "")" asp-controller="Pedidos" asp-action="Detalhes" asp-route-id="@p.Id"
@@ -75,10 +89,40 @@
       <span><i class="cal-cor status-entregue"></i> Entregue</span>
       <span><i class="cal-cor cal-atrasado"></i> Atrasado</span>
       <span><i class="bi bi-truck"></i> Entrega &nbsp; <i class="bi bi-shop"></i> Retirada</span>
+      <span><i class="cal-cor cal-cor-aniversario"></i> Aniversário</span>
     </div>
   </div>
 
   <div class="col-xxl-3">
+    @if (Model.MostrarAniversarios)
+    {
+      <section class="paper-card mb-4 aniversarios-card">
+        <h2 class="block-title"><i class="bi bi-balloon-heart"></i> Aniversários do mês <span class="count">@Model.AniversariosDoMes.Count</span></h2>
+        @if (Model.AniversariosDoMes.Count == 0)
+        {
+          <p class="text-muted-ink mb-0">Nenhuma cliente faz aniversário neste mês.</p>
+        }
+        else
+        {
+          <ul class="lista-simples">
+            @foreach (var a in Model.AniversariosDoMes)
+            {
+              var linkNiver = WhatsApp.Link(a.Cliente.Telefone, Mensagens.Aniversario(a.Cliente));
+              <li class="@(a.Hoje ? "aniversario-hoje" : "")">
+                <a asp-controller="Clientes" asp-action="Detalhes" asp-route-id="@a.Cliente.Id">
+                  <span>@a.Cliente.Nome <small>@(a.Hoje ? "hoje! 🎉" : a.Data.ToString("ddd, dd/MM"))</small></span>
+                </a>
+                @if (linkNiver is not null)
+                {
+                  <a class="btn btn-icon-round btn-sm @(a.Hoje ? "btn-whats-hoje" : "")" href="@linkNiver" target="_blank" rel="noopener" title="Mandar a mensagem de aniversário no WhatsApp"><i class="bi bi-whatsapp"></i></a>
+                }
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    }
+
     <section class="paper-card">
       <h2 class="block-title"><i class="bi bi-calendar-week"></i> Próximos 7 dias <span class="count">@Model.ProximosDias.Count</span></h2>
       @if (Model.ProximosDias.Count == 0)

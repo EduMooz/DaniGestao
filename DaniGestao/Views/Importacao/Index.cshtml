@@ -1,0 +1,46 @@
+@{
+    ViewData["Title"] = "Importar planilha";
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Cadastro</p>
+    <h1 class="page-title">Importar <em>planilha</em></h1>
+    <p class="text-muted-ink mb-0 mt-1">Traga para o sistema as clientes e os pedidos antigos da planilha de controle (Excel).</p>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-xl-7">
+    <form asp-action="Enviar" method="post" enctype="multipart/form-data" class="paper-card form-papel">
+      <h2 class="block-title"><i class="bi bi-file-earmark-spreadsheet"></i> Escolha a planilha</h2>
+      <div class="mb-3">
+        <label class="form-label" for="campoArquivo">Arquivo do Excel (.xlsx)</label>
+        <input type="file" name="arquivo" id="campoArquivo" class="form-control" accept=".xlsx" required>
+        <small class="text-muted-ink">Feche a planilha no Excel antes de enviar.</small>
+      </div>
+      <p class="text-muted-ink small mb-0">
+        <i class="bi bi-shield-check"></i> Nada é gravado neste passo: primeiro aparece uma <strong>prévia</strong> com tudo o que vai entrar.
+        Só depois que você confirmar o sistema faz um backup e importa.
+      </p>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primaria"><i class="bi bi-eye me-1"></i> Ver prévia</button>
+        <a class="btn btn-link" asp-controller="Pedidos" asp-action="Index">Cancelar</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-xl-5">
+    <section class="paper-card">
+      <h2 class="block-title"><i class="bi bi-info-circle"></i> Como funciona</h2>
+      <ul class="lista-ajuda">
+        <li><strong>Aba Clientes</strong>: nome, telefone, bairro, cidade, aniversário, filhos, como conheceu e observações.</li>
+        <li><strong>Aba Pedidos</strong>: nº, data, cliente, produto(s), categoria, valor, custo, data de entrega e pós-venda.</li>
+        <li>As colunas são achadas pelo <strong>título</strong> do cabeçalho; as colunas cinza (automáticas) são ignoradas.</li>
+        <li>Todo pedido entra como <span class="selo-historico ms-0"><i class="bi bi-clock-history"></i> Pedido antigo</span>: <strong>não mexe no estoque</strong>, entra pago e entregue, e conta no relatório do mês dele.</li>
+        <li>O custo da planilha (material, frete e taxas) entra no <strong>custo do mês</strong> do relatório.</li>
+        <li>Cliente com o mesmo nome não é duplicada, e pedido já importado é pulado — pode importar a planilha de novo depois de acrescentar linhas.</li>
+      </ul>
+    </section>
+  </div>
+</div>

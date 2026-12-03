@@ -22,6 +22,8 @@
   <ItemGroup>
     <!-- Banco de dados SQLite (um arquivo dani-gestao.db, sem instalar nada) -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.0" />
+    <!-- Motor do SQLite numa versão corrigida: a 2.1.11 (que vem junto com o EF Core) tem uma falha de segurança conhecida (GHSA-2m69-gcr7-jv3q) -->
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.12" />
     <!-- Janela do programa: motor do Microsoft Edge (já vem no Windows 10 e 11) -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
