@@ -23,6 +23,9 @@ public static class AtualizacaoBanco
 {
     public static void Preparar(PapelariaContext db)
     {
+        // Enquanto o banco é atualizado, a tabela do Registro de alterações pode ainda não existir: nada é registrado aqui
+        using var semRegistro = db.SemRegistro();
+
         var migracoes = db.Database.GetMigrations().ToList(); // em ordem: a primeira é a "Inicial"
 
         // Projeto ainda sem a migration inicial (Add-Migration Inicial não foi rodado): mantém o jeito antigo

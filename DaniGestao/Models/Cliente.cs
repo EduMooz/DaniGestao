@@ -68,8 +68,12 @@ public class Cliente
 
     public List<Pedido> Pedidos { get; set; } = [];
 
-    /// <summary>A partir de quantos pedidos a cliente ganha o selo de cliente fiel (a coroa).</summary>
-    public const int PedidosParaSerFiel = 3;
+    /// <summary>
+    /// A partir de quantos pedidos a cliente ganha o selo de cliente fiel (a coroa).
+    /// Vem da tela "Configurações" (o ConfiguracoesServico preenche ao abrir o programa e ao salvar). Padrão: 3.
+    /// "static" = vale para todas as clientes; o EF não grava propriedades static no banco.
+    /// </summary>
+    public static int PedidosParaSerFiel { get; set; } = ConfiguracaoSistema.PadraoPedidosParaSerFiel;
 
     /// <summary>
     /// Quantidade de pedidos confirmados (sem orçamentos e cancelados), quando o sistema já contou no banco.
@@ -79,11 +83,15 @@ public class Cliente
     public int? QuantidadePedidos { get; set; }
 
     /// <summary>
-    /// Cliente fiel (selo da coroa 👑): marcada à mão no cadastro OU com 3 pedidos confirmados ou mais.
+    /// Cliente fiel (selo da coroa 👑): marcada à mão no cadastro OU com pedidos confirmados suficientes
+    /// (a quantidade da tela Configurações; padrão 3).
     /// </summary>
     [NotMapped]
-    public bool Fiel => Recorrente ||
-        (QuantidadePedidos ?? Pedidos.Count(p => p.Status is not (StatusPedido.Orcamento or StatusPedido.Cancelado))) >= PedidosParaSerFiel;
+    public bool Fiel => FielCom(PedidosParaSerFiel);
+
+    /// <summary>Mesma regra do "Fiel", mas com a quantidade mínima informada (usado nos testes).</summary>
+    public bool FielCom(int pedidosMinimos) => Recorrente ||
+        (QuantidadePedidos ?? Pedidos.Count(p => p.Status is not (StatusPedido.Orcamento or StatusPedido.Cancelado))) >= pedidosMinimos;
 
     /// <summary>Endereço completo em uma linha (endereço + cidade).</summary>
     [NotMapped]

@@ -1,0 +1,37 @@
+@model IEnumerable<RegistroAlteracao>
+@* Lista de linhas do Registro de alterações. Usada na tela "Registro de alterações" e no histórico de cada pedido.
+   ViewData["Compacto"] = true esconde a coluna "O quê" (no pedido ela é sempre o próprio pedido). *@
+@{
+    var compacto = ViewData["Compacto"] as bool? ?? false;
+}
+<ol class="lista-registros @(compacto ? "compacta" : "")">
+  @foreach (var r in Model)
+  {
+    <li>
+      <span class="registro-icone @r.Acao.Cor()"><i class="bi @r.Acao.Icone()"></i></span>
+      <div class="registro-corpo">
+        <div class="registro-titulo">
+          <span class="etiqueta-acao @r.Acao.Cor()">@r.Acao.Nome()</span>
+          @if (!compacto && r.PedidoId is { } pedidoId && r.Acao != AcaoRegistro.Excluiu)
+          {
+            <a asp-controller="Pedidos" asp-action="Detalhes" asp-route-id="@pedidoId">@r.Descricao</a>
+          }
+          else
+          {
+            <strong>@r.Descricao</strong>
+          }
+        </div>
+        @if (!string.IsNullOrEmpty(r.Detalhe))
+        {
+          <ul class="registro-detalhe">
+            @foreach (var parte in r.Detalhe.Split(" · "))
+            {
+              <li>@parte</li>
+            }
+          </ul>
+        }
+        <small class="registro-quando"><i class="bi bi-clock me-1"></i>@r.Data.ToString("dd/MM/yyyy HH:mm") · <i class="bi bi-person me-1"></i>@r.Usuario</small>
+      </div>
+    </li>
+  }
+</ol>

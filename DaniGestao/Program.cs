@@ -51,6 +51,9 @@ builder.Services.AddControllersWithViews(options =>
 builder.Services.AddDbContext<PapelariaContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("Papelaria")));
 
+// Dá ao banco o usuário logado da requisição, para o Registro de alterações saber QUEM fez cada mudança
+builder.Services.AddHttpContextAccessor();
+
 // ---------- Regras de negócio (serviços) ----------
 // "Scoped": um por requisição, junto com o PapelariaContext da mesma requisição (tudo salvo no mesmo SaveChanges).
 // O ASP.NET entrega os serviços prontos no construtor de quem pedir (injeção de dependência).
@@ -78,6 +81,9 @@ builder.Services.AddSingleton<BackupServico>();
 
 // ---------- Mensagens prontas do WhatsApp (textos da tela "Mensagens") ----------
 builder.Services.AddSingleton<MensagensWhatsApp>();
+
+// ---------- Configurações (regras do atelier editáveis na tela "Configurações", com cache) ----------
+builder.Services.AddSingleton<ConfiguracoesServico>();
 builder.Services.AddHostedService<BackupAutomatico>(); // um backup automático por dia
 
 var app = builder.Build();
@@ -98,7 +104,9 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<PapelariaContext>();
     AtualizacaoBanco.Preparar(db);                    // aplica as migrations que faltam (veja Data/AtualizacaoBanco.cs)
-    DbInicializador.Popular(db, app.Configuration);   // usuário inicial, precificação e insumos da planilha
+    using (db.SemRegistro())                          // dados iniciais do próprio sistema não entram no Registro de alterações
+        DbInicializador.Popular(db, app.Configuration);   // usuário inicial, precificação e insumos da planilha
+    app.Services.GetRequiredService<ConfiguracoesServico>().Carregar(); // regras da tela Configurações (coroa, backup...)
 }
 
 if (!app.Environment.IsDevelopment())

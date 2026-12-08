@@ -2,7 +2,19 @@
 @{
     ViewData["Title"] = "Pedidos";
     var filtro = ViewBag.Filtro as string ?? "abertos";
+    var abaEscolhida = ViewBag.AbaEscolhida as string;
     var busca = ViewBag.Busca as string;
+    var filtros = ViewBag.Filtros as FiltrosPedidos ?? new FiltrosPedidos();
+
+    // Monta os valores do link mantendo a busca, a ordenação e os filtros (para não perder nada ao trocar de aba)
+    Func<string?, bool, Dictionary<string, string>> rota = (abaLink, comBusca) =>
+    {
+        var valores = filtros.ParaRota();
+        if (comBusca && !string.IsNullOrWhiteSpace(busca)) valores["busca"] = busca;
+        if (!string.IsNullOrWhiteSpace(abaLink)) valores["filtro"] = abaLink;
+        return valores;
+    };
+    var rotaSemBusca = rota(abaEscolhida, false);
 
     var abas = new (string Valor, string Nome)[]
     {
@@ -32,13 +44,17 @@
       <a class="btn btn-primaria" asp-action="Novo"><i class="bi bi-plus-lg me-1"></i> Novo pedido</a>
     </div>
     <form method="get" class="search-bar">
-      <input type="hidden" name="filtro" value="@filtro">
+      <input type="hidden" name="filtro" value="@abaEscolhida">
+      @foreach (var valor in filtros.ParaRota())
+      {
+        <input type="hidden" name="@valor.Key" value="@valor.Value">
+      }
       <i class="bi bi-search"></i>
       <input type="search" name="busca" value="@busca" class="form-control" placeholder="Nº do pedido, cliente, produto ou personalização...">
       <button type="submit" class="btn btn-ink">Buscar</button>
       @if (!string.IsNullOrWhiteSpace(busca))
       {
-        <a asp-action="Index" asp-route-filtro="@filtro" class="btn btn-link">Limpar</a>
+        <a asp-action="Index" asp-all-route-data="@rotaSemBusca" class="btn btn-link">Limpar</a>
       }
     </form>
   </div>
@@ -47,9 +63,99 @@
 <nav class="filtro-tabs mb-4" aria-label="Filtrar pedidos">
   @foreach (var aba in abas)
   {
-    <a class="@(aba.Valor == filtro ? "active" : "")" asp-action="Index" asp-route-filtro="@aba.Valor" asp-route-busca="@busca">@aba.Nome</a>
+    <a class="@(aba.Valor == filtro ? "active" : "")" asp-action="Index" asp-all-route-data="@rota(aba.Valor, true)">@aba.Nome</a>
   }
 </nav>
+
+@* ---------- Ordenar e filtrar ---------- *@
+<details class="painel-filtros mb-4" open="@(filtros.TemFiltro || filtros.TemOrdem)">
+  <summary>
+    <i class="bi bi-sliders me-1"></i> Ordenar e filtrar
+    @if (filtros.TemFiltro)
+    {
+      <span class="badge-filtros">@filtros.QuantidadeFiltros</span>
+    }
+  </summary>
+  <form method="get" class="painel-filtros-corpo">
+    <input type="hidden" name="filtro" value="@abaEscolhida">
+    <input type="hidden" name="busca" value="@busca">
+
+    <div class="campo">
+      <label class="form-label" for="ordem">Ordenar por</label>
+      <select class="form-select" id="ordem" name="ordem">
+        @foreach (var opcao in FiltrosPedidos.Ordens)
+        {
+          <option value="@opcao.Valor" selected="@(opcao.Valor == (filtros.Ordem ?? ""))">@opcao.Nome</option>
+        }
+      </select>
+    </div>
+
+    <div class="campo campo-prazo">
+      <label class="form-label" for="prazoDe">Prazo de entrega</label>
+      <div class="d-flex align-items-center gap-2">
+        <input type="date" class="form-control" id="prazoDe" name="prazoDe" value="@filtros.PrazoDe?.ToString("yyyy-MM-dd")" aria-label="Prazo de">
+        <span class="text-muted small">até</span>
+        <input type="date" class="form-control" id="prazoAte" name="prazoAte" value="@filtros.PrazoAte?.ToString("yyyy-MM-dd")" aria-label="Prazo até">
+      </div>
+      <small class="text-muted">Para um dia só, preencha só o primeiro campo.</small>
+    </div>
+
+    <div class="campo">
+      <label class="form-label" for="entrega">Entrega</label>
+      <select class="form-select" id="entrega" name="entrega">
+        @* Sem opção "as duas": o texto "Escolha..." só aparece enquanto nada foi escolhido e não entra na lista *@
+        <option value="" selected="@(filtros.Entrega is null)" hidden>Escolha...</option>
+        <option value="@FormaEntrega.Retirada" selected="@(filtros.Entrega == FormaEntrega.Retirada)">Retirada no atelier</option>
+        <option value="@FormaEntrega.Entrega" selected="@(filtros.Entrega == FormaEntrega.Entrega)">Entrega</option>
+      </select>
+    </div>
+
+    <div class="campo">
+      <label class="form-label" for="situacao">Status</label>
+      <select class="form-select" id="situacao" name="situacao">
+        <option value="" selected="@(string.IsNullOrEmpty(filtros.Situacao))" hidden>Escolha...</option>
+        @foreach (var opcao in FiltrosPedidos.Situacoes)
+        {
+          <option value="@opcao.Valor" selected="@(opcao.Valor == filtros.Situacao)">@opcao.Nome</option>
+        }
+      </select>
+    </div>
+
+    <div class="campo">
+      <label class="form-label" for="pagamento">Pagamento</label>
+      <select class="form-select" id="pagamento" name="pagamento">
+        <option value="">Todos</option>
+        @foreach (var opcao in FiltrosPedidos.Pagamentos)
+        {
+          <option value="@opcao.Valor" selected="@(opcao.Valor == filtros.Pagamento)">@opcao.Nome</option>
+        }
+      </select>
+    </div>
+
+    <div class="painel-filtros-acoes">
+      <button type="submit" class="btn btn-ink"><i class="bi bi-funnel me-1"></i> Aplicar</button>
+      @if (filtros.TemFiltro || filtros.TemOrdem)
+      {
+        <a class="btn btn-link" asp-action="Index" asp-route-filtro="@abaEscolhida" asp-route-busca="@busca">Limpar filtros</a>
+      }
+    </div>
+  </form>
+</details>
+
+@if (filtros.TemFiltro)
+{
+  <p class="filtros-ativos">
+    <i class="bi bi-funnel-fill me-1"></i> Filtrando:
+    @foreach (var descricao in filtros.Descricoes())
+    {
+      <span class="chip-filtro">@descricao</span>
+    }
+    @if (abaEscolhida is null)
+    {
+      <span class="text-muted small">(em todas as etapas; clique numa aba acima para limitar)</span>
+    }
+  </p>
+}
 
 @if (Model.Count == 0)
 {

@@ -1,9 +1,15 @@
 using DaniGestao.Models;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace DaniGestao.Data;
 
-public class PapelariaContext(DbContextOptions<PapelariaContext> options) : DbContext(options)
+/// <summary>
+/// Banco de dados do sistema (EF Core + SQLite).
+/// "acesso" (opcional) dá o usuário logado da requisição, para o Registro de alterações saber QUEM fez.
+/// Fora de uma requisição (backup automático, Visual Studio, testes) ele fica nulo e o usuário vira "sistema".
+/// </summary>
+public class PapelariaContext(DbContextOptions<PapelariaContext> options, IHttpContextAccessor? acesso = null) : DbContext(options)
 {
     public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<Pedido> Pedidos => Set<Pedido>();
@@ -21,6 +27,103 @@ public class PapelariaContext(DbContextOptions<PapelariaContext> options) : DbCo
     public DbSet<CustoFixo> CustosFixos => Set<CustoFixo>();
     public DbSet<ProdutoMaterial> ProdutoMateriais => Set<ProdutoMaterial>();
     public DbSet<MensagemWhatsApp> Mensagens => Set<MensagemWhatsApp>();
+    public DbSet<RegistroAlteracao> RegistrosAlteracao => Set<RegistroAlteracao>();
+    public DbSet<ConfiguracaoSistema> ConfiguracoesSistema => Set<ConfiguracaoSistema>();
+
+    // ==========================================================
+    // Registro de alterações (quem, quando, o quê)
+    // ==========================================================
+
+    /// <summary>Usuário escolhido "na mão" (testes e login). Vazio = o usuário logado na requisição.</summary>
+    public string? UsuarioFixo { get; set; }
+
+    /// <summary>Quem está fazendo a alteração agora.</summary>
+    public string UsuarioAtual =>
+        UsuarioFixo ?? (acesso?.HttpContext?.User.Identity is { IsAuthenticated: true, Name: { Length: > 0 } nome } ? nome : "sistema");
+
+    private int pausas;
+
+    /// <summary>
+    /// Desliga o registro automático por um trecho (ex.: a importação da planilha, que registra UMA linha de resumo
+    /// em vez de centenas). Uso: using (db.SemRegistro()) { ... }
+    /// </summary>
+    public IDisposable SemRegistro()
+    {
+        pausas++;
+        return new Religar(this);
+    }
+
+    private sealed class Religar(PapelariaContext db) : IDisposable
+    {
+        private bool feito;
+        public void Dispose()
+        {
+            if (feito) return;
+            db.pausas--;
+            feito = true;
+        }
+    }
+
+    /// <summary>Grava uma linha "manual" no registro (login, importação...).</summary>
+    public async Task RegistrarAsync(AcaoRegistro acao, string entidade, string descricao, string? detalhe = null,
+                                     int? entidadeId = null, int? pedidoId = null, string? usuario = null)
+    {
+        RegistrosAlteracao.Add(new RegistroAlteracao
+        {
+            Data = DateTime.Now,
+            Usuario = RegistroDeAlteracoes.Cortar(usuario ?? UsuarioAtual, 60)!,
+            Acao = acao,
+            Entidade = entidade,
+            EntidadeId = entidadeId,
+            PedidoId = pedidoId,
+            Descricao = RegistroDeAlteracoes.Cortar(descricao, 150)!,
+            Detalhe = RegistroDeAlteracoes.Cortar(detalhe, 2000)
+        });
+        using (SemRegistro())
+            await SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Todo salvamento passa por aqui. Antes de salvar, anota o que mudou (o ChangeTracker ainda tem os valores antigos);
+    /// depois de salvar, grava as linhas do registro. As duas gravações ficam numa transação: ou salva tudo, ou nada.
+    /// </summary>
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        if (pausas > 0 || !acceptAllChangesOnSuccess) return base.SaveChanges(acceptAllChangesOnSuccess);
+
+        var registro = RegistroDeAlteracoes.Preparar(this, UsuarioAtual);
+        if (registro.Vazio) return base.SaveChanges(acceptAllChangesOnSuccess);
+
+        using var transacao = Database.CurrentTransaction is null ? Database.BeginTransaction() : null;
+        var resultado = base.SaveChanges(acceptAllChangesOnSuccess);
+        var linhas = registro.Concluir();
+        foreach (var pedidoId in registro.PedidosExcluidos)
+            RegistrosAlteracao.Where(r => r.PedidoId == pedidoId)
+                .ExecuteUpdate(r => r.SetProperty(x => x.PedidoId, (int?)null));
+        RegistrosAlteracao.AddRange(linhas);
+        base.SaveChanges(true);
+        transacao?.Commit();
+        return resultado;
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        if (pausas > 0 || !acceptAllChangesOnSuccess) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+        var registro = RegistroDeAlteracoes.Preparar(this, UsuarioAtual);
+        if (registro.Vazio) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+        await using var transacao = Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        var resultado = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var linhas = registro.Concluir();
+        foreach (var pedidoId in registro.PedidosExcluidos)
+            await RegistrosAlteracao.Where(r => r.PedidoId == pedidoId)
+                .ExecuteUpdateAsync(r => r.SetProperty(x => x.PedidoId, (int?)null), cancellationToken);
+        RegistrosAlteracao.AddRange(linhas);
+        await base.SaveChangesAsync(true, cancellationToken);
+        if (transacao is not null) await transacao.CommitAsync(cancellationToken);
+        return resultado;
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -122,5 +225,15 @@ public class PapelariaContext(DbContextOptions<PapelariaContext> options) : DbCo
         modelBuilder.Entity<Pedido>().HasIndex(p => p.DataEntrega);
         modelBuilder.Entity<Cliente>().HasIndex(c => c.Nome);
         modelBuilder.Entity<Usuario>().HasIndex(u => u.Login).IsUnique();
+
+        // Configurações do sistema (tela "Configurações"): uma linha só
+        modelBuilder.Entity<ConfiguracaoSistema>().ToTable("ConfiguracoesSistema");
+
+        // Registro de alterações (auditoria): sem vínculo (FK) com as outras tabelas,
+        // para a linha continuar existindo mesmo depois que o pedido/cliente for excluído
+        modelBuilder.Entity<RegistroAlteracao>().ToTable("RegistrosAlteracao");
+        modelBuilder.Entity<RegistroAlteracao>().Property(r => r.Acao).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<RegistroAlteracao>().HasIndex(r => r.Data);
+        modelBuilder.Entity<RegistroAlteracao>().HasIndex(r => r.PedidoId);
     }
 }

@@ -173,6 +173,38 @@ namespace DaniGestao.Migrations
                     b.ToTable("ConfiguracoesPrecificacao", (string)null);
                 });
 
+            modelBuilder.Entity("DaniGestao.Models.ConfiguracaoSistema", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BackupsGuardados")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DiasAniversarios")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DiasAvisoBackup")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DiasProximasEntregas")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PedidosParaSerFiel")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PrazoEntregaDias")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ValidadeOrcamentoDias")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ConfiguracoesSistema", (string)null);
+                });
+
             modelBuilder.Entity("DaniGestao.Models.CustoFixo", b =>
                 {
                     b.Property<int>("Id")
@@ -560,6 +592,54 @@ namespace DaniGestao.Migrations
                     b.HasIndex("ProdutoId");
 
                     b.ToTable("ProdutoMateriais", (string)null);
+                });
+
+            modelBuilder.Entity("DaniGestao.Models.RegistroAlteracao", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Acao")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("Data")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Detalhe")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Entidade")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EntidadeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("PedidoId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Usuario")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Data");
+
+                    b.HasIndex("PedidoId");
+
+                    b.ToTable("RegistrosAlteracao", (string)null);
                 });
 
             modelBuilder.Entity("DaniGestao.Models.Usuario", b =>

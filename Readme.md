@@ -19,7 +19,7 @@ Foi feito em ASP.NET Core MVC (.NET 10) com banco SQLite e roda como **programa 
 | **Login** | Acesso com usuário e senha (a senha fica guardada com hash PBKDF2) |
 | **Agenda** | Calendário do mês com os pedidos pela **data de entrega**, cores por etapa, atrasados em vermelho, ícone de entrega/retirada, lista dos próximos 7 dias e **aniversários das clientes** (no calendário e na lista "Aniversários do mês", com o botão da mensagem de aniversário; dá para esconder) |
 | **Painel** | Resumo do dia: **aniversariantes** (hoje e próximos 7 dias, com botão da mensagem de aniversário), atrasados, prontos para entregar, em produção, orçamentos, quanto falta receber, materiais para comprar e totais do mês |
-| **Pedidos** | Lista com filtros (em aberto, atrasados, por status, a receber) e busca por **número do pedido** (abre direto, em qualquer etapa: `190`, `#190`, `nº 190`), cliente, produto ou personalização. Ao **excluir** o último pedido, o número dele volta a ficar livre para o próximo |
+| **Pedidos** | Lista com abas (em aberto, atrasados, por status, a receber), painel **Ordenar e filtrar** (ordem pelo **nº do pedido** ou pelo **nome da cliente A–Z / Z–A**; filtros por **prazo de entrega** — um dia ou um período —, **retirada ou entrega**, **entregue ou não entregue** e **pago / sem valor / não pago**) e busca por **número do pedido** (abre direto, em qualquer etapa: `190`, `#190`, `nº 190`), cliente, produto ou personalização. Ao **excluir** o último pedido, o número dele volta a ficar livre para o próximo |
 | **Novo/Editar pedido** | Cliente, data do pedido, prazo, **vários itens** (produto do **catálogo** com o preço aplicado, quantidade, personalização e **adicionais**), **materiais utilizados calculados pela ficha** (ficha × quantidade) + materiais extras, **tempo previsto**, total e **valor no Pix**, **entrega ou retirada** com endereço e **valor do frete**, condição de pagamento, **taxa de urgência** (caixa de seleção, somada ao total) e status |
 | **Detalhes do pedido** | Linha do tempo, **mudar a data de entrega** (fica anotado nas observações), **tempo de produção previsto × real**, itens e adicionais, dados da entrega, **recebimentos** (entrada, restante...), **fotos da arte** (referência, rascunhos, arte aprovada), **comprovantes de pagamento**, **foto final** (pedido entregue), materiais, mensagem pronta no WhatsApp |
 | **Orçamento em PDF** | Documento A4 com a marca do atelier, itens, adicionais, total, condição de pagamento, prazo e arte aprovada; botão para **baixar o PDF** e abrir o WhatsApp da cliente com a mensagem pronta |
@@ -32,6 +32,20 @@ Foi feito em ASP.NET Core MVC (.NET 10) com banco SQLite e roda como **programa 
 | **Relatório do mês** | Vendido, recebido, custo dos materiais usados, sobra estimada, ticket médio, recebimentos por forma de pagamento, produtos mais vendidos, melhores clientes, materiais mais usados, **horas de produção** (previsto × horas do mês e real × previsto) e gráfico dos últimos 6 meses; pode ser impresso ou salvo em PDF |
 | **Importar planilha** | Lê a **planilha de controle da Dani (.xlsx)**, abas **Clientes** e **Pedidos**, mostra uma **prévia** (o que entra, o que já existe, avisos) e, ao confirmar, faz um backup e cadastra as clientes e os **pedidos antigos** (sem baixa no estoque) |
 | **Backup** | Backup **automático diário** (banco + fotos) numa pasta escolhida — OneDrive, Google Drive, pendrive ou Documentos; botões **Fazer backup agora**, **Baixar** e **Restaurar**; guarda os últimos 30; aviso no Painel quando falha ou passa de 3 dias sem backup |
+| **Configurações** | Regras do atelier que a Dani muda sozinha, valendo na hora: **pedidos para virar cliente fiel** 👑, **validade do orçamento**, **prazo de entrega sugerido** no pedido novo, **dias das próximas entregas** na Agenda, **antecedência dos aniversários** no Painel, **aviso de backup atrasado** e **quantos backups guardar**; botão "Voltar ao padrão" |
+| **Registro de alterações** | Tudo o que foi **criado, alterado ou excluído** (pedidos, pagamentos, fotos, clientes, estoque, catálogo, precificação, mensagens, senha), com **quem**, **quando** e **o quê** — campo por campo, "antes → depois"; também os logins e as importações. Filtros por período, tipo, ação e texto. Cada pedido mostra o seu **Histórico de alterações** na tela de detalhes |
+
+## Ordenar e filtrar a lista de pedidos
+
+No painel **Ordenar e filtrar** (acima da lista de pedidos):
+
+- **Ordenar por:** prazo de entrega (padrão), nº do pedido (maior → menor ou menor → maior) ou nome da cliente (A → Z ou Z → A). Os nomes são comparados como no dicionário: "Ágata" fica no A e maiúscula/minúscula não muda nada.
+- **Prazo de entrega:** preencha só o primeiro campo para **um dia**, ou os dois para um **período** (os dois dias entram).
+- **Entrega:** retirada no atelier ou entrega.
+- **Status:** entregue ou não entregue (o *não entregue* é o que ainda está em andamento; cancelado não entra).
+- **Pagamento:** **pago** (nada a receber), **sem valor** (total R$ 0,00) ou **não pago** (falta receber algo, inclusive pago pela metade; cancelado não entra).
+- Os filtros **se somam** com a busca e com a aba. Ao filtrar **sem ter clicado numa aba**, a lista mostra **todas as etapas**; se a aba contradiz o filtro (ex.: aba "Em aberto" + "Entregue"), vira "Todos".
+- Tudo fica no endereço da página (`/Pedidos?ordem=nome-az&prazoDe=...`), então atualizar a página, trocar de aba ou voltar do pedido não perde os filtros. A regra está em `Servicos/FiltroPedidos.cs`.
 
 ## Regras de pagamento do atelier (aplicadas pelo sistema)
 
@@ -171,6 +185,38 @@ O sistema **não se conecta direto à nuvem**. Ele salva o backup numa pasta do 
 - **Login mais curto:** sem "Manter conectada", o login acaba ao fechar o programa; marcado, vale até **8 horas sem uso**. Cookie `HttpOnly` e `SameSite=Strict`.
 - **Já existia:** sistema só acessível pelo próprio computador (`127.0.0.1`), login obrigatório em todas as telas, senha com hash PBKDF2, proteção CSRF em todos os formulários, consultas parametrizadas (EF Core) e proteção contra "zip slip" na restauração.
 - **LGPD (boas práticas):** guardar só os dados necessários das clientes, excluir o cadastro quando a cliente pedir, proteger os backups com senha e ativar a verificação em duas etapas na conta da nuvem (OneDrive/Google).
+
+## Configurações (regras editáveis)
+
+Tela **Configurações** (menu lateral). Tabela `ConfiguracoesSistema` com **uma linha só**; sem linha salva, valem os valores de antes (que eram fixos no código).
+
+| Configuração | Padrão | Limite | Onde é usada |
+|---|---|---|---|
+| Pedidos para virar cliente fiel 👑 | 3 | 1–50 | `Cliente.Fiel` (orçamento, WhatsApp, clientes, pedido) |
+| Validade do orçamento | 7 dias (ou o `Atelier:ValidadeOrcamentoDias` do appsettings) | 1–90 | Orçamento em PDF |
+| Prazo de entrega sugerido | 7 dias | 1–180 | Pedido novo |
+| Próximas entregas na Agenda | 7 dias | 1–60 | Agenda |
+| Aniversários no Painel | 7 dias | 0–60 | Painel |
+| Aviso de backup atrasado | 3 dias | 1–30 | Painel / Backup |
+| Backups guardados | 30 | 5–365 | Backup (apaga os mais antigos) |
+
+- **`ConfiguracoesServico`** (singleton, com **cache**): lê o banco ao abrir o programa (e depois de restaurar um backup) e troca o cache ao salvar, então vale no próximo clique, sem reiniciar. As telas recebem o serviço por injeção de dependência (`configuracoes.Atual`); o Model `Cliente` e o `BackupServico` recebem os valores em propriedades `static`.
+- **Limites** (`[Range]` no Model) impedem valores que quebrariam o sistema. Cada mudança entra no **Registro de alterações** ("Validade do orçamento (dias): 7 → 15").
+- **Segurança fica de fora de propósito:** senha forte e bloqueio após 5 tentativas não são editáveis, para ninguém conseguir enfraquecê-los pelo sistema.
+- **Banco:** tabela nova → migration `ConfiguracoesSistema` (`Add-Migration ConfiguracoesSistema`).
+
+## Registro de alterações (auditoria)
+
+Tela **Registro de alterações** (menu lateral, perto do Backup) e bloco **Histórico de alterações** em cada pedido.
+
+- **Automático:** o `PapelariaContext` sobrescreve o `SaveChanges`. Antes de salvar, a classe `Data/RegistroDeAlteracoes.cs` lê o **ChangeTracker** do EF Core (que guarda o valor antigo de cada campo) e monta as frases; depois de salvar, grava as linhas na tabela `RegistrosAlteracao`, na **mesma transação**. Nenhuma tela precisa lembrar de registrar.
+- **Quem:** o usuário logado (vem do cookie de login pelo `IHttpContextAccessor`); `sistema` quando foi o próprio programa.
+- **O quê:** "Prazo de entrega: 10/12/2026 → 12/12/2026 · Status: Pronto → Entregue", com os nomes dos campos iguais aos da tela (`[Display]` dos Models). Itens, materiais do pedido e ficha do produto aparecem como lista "antes → depois" dentro do registro do pai. Pedido novo = uma linha só (sem uma linha por item/pagamento).
+- **Fica de fora:** a senha (aparece só "Senha alterada"), o histórico do estoque (que já é um histórico, com motivo e pedido), a quantidade do material (está no histórico do estoque) e controles internos.
+- **Importação da planilha:** grava **uma** linha de resumo (`db.SemRegistro()` desliga o registro linha a linha). **Login:** entradas e senhas erradas (a senha digitada nunca é gravada).
+- **Pedido excluído:** o número pode voltar a ser usado, então o histórico antigo é desligado dele (continua na tela geral, com "Pedido nº ...").
+- **Não dá para editar nem apagar** uma linha pela tela: é isso que faz o registro valer como prova do que aconteceu.
+- **Banco:** tabela nova → migration `RegistroAlteracoes` (`Add-Migration RegistroAlteracoes`).
 
 ## Programa para Windows (janela própria)
 
@@ -323,6 +369,9 @@ O projeto **DaniGestao.Tests** (xUnit), na mesma solução, confere sozinho as r
 | `SegurancaTests` | Backup cifrado (abre com a senha certa, recusa senha errada e arquivo alterado), hash da senha, bloqueio após 5 tentativas e regra de senha forte (letra, número e caractere especial) |
 | `RelatorioTests` | Vendido (só confirmados do mês), recebido, custo do mês (baixas + custo da planilha) e a sobra estimada |
 | `ImportacaoTests` | Planilha .xlsx montada no teste: prévia sem gravar, clientes, pedidos antigos pagos com o nº da planilha, sem duplicar ao importar de novo, avisos e erros; **sincronização**: cliente e pedido atualizados pela planilha editada (sem perder o que foi escrito no sistema), endereço completo mantido e pedido feito no sistema intocado |
+| `FiltroPedidosTests` | Ordem pelo nº e pelo nome (ignorando acento e maiúscula), prazo de um dia ou período (datas invertidas arrumadas), retirada/entrega, entregue/não entregue, pago/sem valor/não pago e a aba que combina com os filtros |
+| `RegistroAlteracoesTests` | Quem/quando/o quê ao criar, "antes → depois" dos campos e dos itens, pedido novo numa linha só, salvar sem mudar nada não registra, pagamento no histórico do pedido, exclusão soltando o número, senha nunca gravada e o modo sem registro da importação |
+| `ConfiguracoesTests` | Valores padrão (os de antes), validade do appsettings respeitada, salvar valendo na hora e guardado no banco, uma linha só, cópia que não muda o sistema, mudança no Registro de alterações, limites recusados e a coroa seguindo a quantidade configurada |
 | `WhatsAppTests` | Link com 55 e emojis (👑), telefone inválido, formatação de telefone, coroa na mensagem, abrir sozinho a partir de "Em produção" |
 
 - **Padrão dos testes (AAA):** cada teste **monta** os dados (Arrange), **executa** a regra (Act) e **confere** o resultado com `Assert` (Assert). Os nomes dos testes dizem a regra em português, então a lista do Gerenciador de Testes funciona como uma "documentação viva" das regras do atelier.

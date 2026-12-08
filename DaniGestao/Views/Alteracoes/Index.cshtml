@@ -1,0 +1,105 @@
+@model List<RegistroAlteracao>
+@{
+    ViewData["Title"] = "Registro de alterações";
+    var de = ViewBag.De as DateTime?;
+    var ate = ViewBag.Ate as DateTime?;
+    var entidade = ViewBag.Entidade as string;
+    var acao = ViewBag.Acao as AcaoRegistro?;
+    var busca = ViewBag.Busca as string;
+    var pagina = (int)ViewBag.Pagina;
+    var paginas = (int)ViewBag.Paginas;
+    var total = (int)ViewBag.Total;
+    var entidades = ViewBag.Entidades as List<string> ?? [];
+    var temFiltro = de.HasValue || ate.HasValue || !string.IsNullOrEmpty(entidade) || acao.HasValue || !string.IsNullOrWhiteSpace(busca);
+
+    // Links das páginas mantendo os filtros
+    Func<int, Dictionary<string, string>> rotaPagina = numero =>
+    {
+        var valores = new Dictionary<string, string> { ["pagina"] = numero.ToString() };
+        if (de is { } d) valores["de"] = d.ToString("yyyy-MM-dd");
+        if (ate is { } a) valores["ate"] = a.ToString("yyyy-MM-dd");
+        if (!string.IsNullOrEmpty(entidade)) valores["entidade"] = entidade;
+        if (acao is { } ac) valores["acao"] = ac.ToString();
+        if (!string.IsNullOrWhiteSpace(busca)) valores["busca"] = busca;
+        return valores;
+    };
+}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Segurança</p>
+    <h1 class="page-title">Registro de alterações <span class="count">@total</span></h1>
+    <p class="text-muted-ink mb-0">Tudo o que foi criado, alterado ou excluído no sistema: <strong>quem</strong>, <strong>quando</strong> e <strong>o quê</strong>.</p>
+  </div>
+</div>
+
+<form method="get" class="paper-card mb-4 filtros-registro">
+  <div class="campo">
+    <label class="form-label" for="de">De</label>
+    <input type="date" class="form-control" id="de" name="de" value="@de?.ToString("yyyy-MM-dd")">
+  </div>
+  <div class="campo">
+    <label class="form-label" for="ate">Até</label>
+    <input type="date" class="form-control" id="ate" name="ate" value="@ate?.ToString("yyyy-MM-dd")">
+  </div>
+  <div class="campo">
+    <label class="form-label" for="entidade">Onde</label>
+    <select class="form-select" id="entidade" name="entidade">
+      <option value="">Tudo</option>
+      @foreach (var e in entidades)
+      {
+        <option value="@e" selected="@(e == entidade)">@e</option>
+      }
+    </select>
+  </div>
+  <div class="campo">
+    <label class="form-label" for="acao">Ação</label>
+    <select class="form-select" id="acao" name="acao">
+      <option value="">Todas</option>
+      @foreach (var opcao in Enum.GetValues<AcaoRegistro>())
+      {
+        <option value="@opcao" selected="@(opcao == acao)">@opcao.Nome()</option>
+      }
+    </select>
+  </div>
+  <div class="campo campo-busca">
+    <label class="form-label" for="busca">Procurar</label>
+    <input type="search" class="form-control" id="busca" name="busca" value="@busca" placeholder="Nº do pedido, nome, valor, usuário...">
+  </div>
+  <div class="acoes">
+    <button type="submit" class="btn btn-ink"><i class="bi bi-funnel me-1"></i> Filtrar</button>
+    @if (temFiltro)
+    {
+      <a class="btn btn-link" asp-action="Index">Limpar</a>
+    }
+  </div>
+</form>
+
+@if (Model.Count == 0)
+{
+  <div class="empty-state">
+    <i class="bi bi-clock-history"></i>
+    <p>@(temFiltro ? "Nenhuma alteração encontrada com esses filtros." : "Nenhuma alteração registrada ainda. A partir de agora, cada mudança no sistema aparece aqui.")</p>
+  </div>
+}
+else
+{
+  <section class="paper-card">
+    <partial name="_ListaRegistros" model="Model" />
+  </section>
+
+  @if (paginas > 1)
+  {
+    <nav class="paginacao-registro" aria-label="Páginas">
+      @if (pagina > 1)
+      {
+        <a class="btn btn-outline-ink" asp-action="Index" asp-all-route-data="@rotaPagina(pagina - 1)"><i class="bi bi-chevron-left"></i> Mais recentes</a>
+      }
+      <span>Página @pagina de @paginas</span>
+      @if (pagina < paginas)
+      {
+        <a class="btn btn-outline-ink" asp-action="Index" asp-all-route-data="@rotaPagina(pagina + 1)">Mais antigas <i class="bi bi-chevron-right"></i></a>
+      }
+    </nav>
+  }
+}

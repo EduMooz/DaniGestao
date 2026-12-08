@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using DaniGestao.Data;
+using DaniGestao.Models;
 using DaniGestao.Models.ViewModels;
 using DaniGestao.Servicos;
 using Microsoft.AspNetCore.Authentication;
@@ -49,12 +50,16 @@ public class ContaController(PapelariaContext db, IConfiguration config) : BaseC
         if (usuario is null || !SenhaHelper.Verificar(vm.Senha, usuario.SenhaHash))
         {
             var restam = TentativasLogin.RegistrarErro(login);
+            // Registro de alterações: tentativa com senha errada (a senha digitada NUNCA é gravada)
+            await db.RegistrarAsync(AcaoRegistro.LoginRecusado, "Login", $"Usuário \"{RegistroDeAlteracoes.Cortar(login, 40)}\"",
+                restam == 0 ? "Senha errada · login bloqueado por alguns minutos" : "Senha errada", usuario: "(não identificado)");
             ModelState.AddModelError(string.Empty, restam == 0
                 ? $"Usuário ou senha incorretos. O login foi bloqueado por {TentativasLogin.TempoBloqueio.TotalMinutes:0} minutos."
                 : $"Usuário ou senha incorretos. {(restam == 1 ? "Resta 1 tentativa" : $"Restam {restam} tentativas")} antes do bloqueio.");
             return View(vm);
         }
         TentativasLogin.Limpar(login);
+        await db.RegistrarAsync(AcaoRegistro.Entrou, "Login", $"Usuário {usuario.Login}", usuario: usuario.Nome);
 
         // Ainda com a senha inicial (a do Readme/appsettings)? Entra, mas só pode trocar a senha.
         var usandoSenhaInicial = SenhaHelper.Verificar(SenhaInicial, usuario.SenhaHash);

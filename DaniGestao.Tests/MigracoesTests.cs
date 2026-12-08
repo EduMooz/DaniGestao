@@ -2,6 +2,8 @@ using DaniGestao.Data;
 using DaniGestao.Models;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace DaniGestao.Tests;
 
@@ -53,17 +55,27 @@ public class MigracoesTests
         var (conexao, db) = BancoVazio();
         using (conexao) using (db)
         {
-            // Simula o banco da Dani hoje: criado pelo EnsureCreated, sem a tabela de histórico das migrations
-            db.Database.EnsureCreated();
-            db.Clientes.Add(new Cliente { Nome = "Maya Lima", Telefone = "(16) 99218-4614" });
-            db.SaveChanges();
+            // Simula o banco da Dani de antes das migrations: só as tabelas da migration "Inicial"
+            // (as tabelas criadas por migrations mais novas ainda não existem nele) e sem a tabela de histórico.
+            // Não dá para usar o EnsureCreated aqui: ele criaria TODAS as tabelas de hoje, inclusive as das
+            // migrations novas (ex.: RegistrosAlteracao), e o Migrate tentaria criá-las de novo.
+            var inicial = db.Database.GetMigrations().First();
+            db.GetService<IMigrator>().Migrate(inicial);
+            db.Database.ExecuteSqlRaw("""DROP TABLE "__EFMigrationsHistory" """);
+            using (db.SemRegistro()) // o banco antigo ainda não tem a tabela do Registro de alterações
+            {
+                db.Clientes.Add(new Cliente { Nome = "Maya Lima", Telefone = "(16) 99218-4614" });
+                db.SaveChanges();
+            }
             Assert.False(AtualizacaoBanco.ExisteTabela(db, "__EFMigrationsHistory"));
+            Assert.False(AtualizacaoBanco.ExisteTabela(db, "RegistrosAlteracao"));
 
             AtualizacaoBanco.Preparar(db);
 
             Assert.Contains(db.Database.GetMigrations().First(), db.Database.GetAppliedMigrations()); // "Inicial" anotada
             Assert.Empty(db.Database.GetPendingMigrations());
             Assert.Equal("Maya Lima", db.Clientes.Single().Nome);                                     // dados intactos
+            Assert.True(AtualizacaoBanco.ExisteTabela(db, "RegistrosAlteracao"));                      // migrations novas aplicadas
         }
     }
 

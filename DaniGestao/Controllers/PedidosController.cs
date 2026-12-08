@@ -26,11 +26,13 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
     // Lista
     // ==========================================================
 
-    // GET /Pedidos?filtro=abertos&busca=planner
-    // filtro: "abertos" (padrão), "atrasados", "areceber", "todos" ou o nome de um status (ex.: "Pronto")
-    public async Task<IActionResult> Index(string? filtro, string? busca)
+    // GET /Pedidos?filtro=abertos&busca=planner&ordem=nome-az&prazoDe=2026-12-01&prazoAte=2026-12-07&entrega=Entrega&situacao=naoentregue&pagamento=naopago
+    // filtro (aba): "abertos" (padrão), "atrasados", "areceber", "todos" ou o nome de um status (ex.: "Pronto")
+    // ordem e filtros do painel "Ordenar e filtrar": ver Servicos/FiltroPedidos.cs
+    public async Task<IActionResult> Index(string? filtro, string? busca, FiltrosPedidos filtros)
     {
-        filtro = string.IsNullOrWhiteSpace(filtro) ? "abertos" : filtro;
+        var abaEscolhida = filtro;
+        filtro = FiltroPedidos.AbaEfetiva(filtro, filtros);
 
         // Busca pelo número do pedido ("190", "#190", "nº 190" ou "pedido 190"): abre o pedido direto,
         // em qualquer etapa (não depende da aba escolhida)
@@ -86,8 +88,13 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
         if (filtro == "areceber")
             pedidos = pedidos.Where(p => p.ValorRestante > 0 && p.Status != StatusPedido.Orcamento).ToList();
 
+        // Painel "Ordenar e filtrar": prazo, entrega/retirada, entregue ou não, pagamento e a ordem da lista
+        pedidos = FiltroPedidos.Aplicar(pedidos, filtros);
+
         ViewBag.Filtro = filtro;
+        ViewBag.AbaEscolhida = string.IsNullOrWhiteSpace(abaEscolhida) ? null : filtro;
         ViewBag.Busca = busca;
+        ViewBag.Filtros = filtros;
         return View(pedidos);
     }
 
@@ -96,6 +103,13 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
         var pedido = await pedidos.CarregarAsync(id);
         if (pedido is null) return NotFound();
         await pedidos.ContarPedidosDaClienteAsync(pedido);
+
+        // Registro de alterações deste pedido (o que mudou, quando e quem), do mais recente para o mais antigo
+        ViewBag.Registros = await db.RegistrosAlteracao.AsNoTracking()
+            .Where(r => r.PedidoId == id)
+            .OrderByDescending(r => r.Data).ThenByDescending(r => r.Id)
+            .Take(100)
+            .ToListAsync();
         return View(pedido);
     }
 
@@ -104,10 +118,11 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
     // ==========================================================
 
     [HttpGet]
-    public async Task<IActionResult> Novo(int? clienteId)
+    public async Task<IActionResult> Novo(int? clienteId, [FromServices] ConfiguracoesServico configuracoes)
     {
         await CarregarClientes();
-        var pedido = new Pedido { ClienteId = clienteId ?? 0 };
+        // Prazo sugerido: hoje + os dias da tela Configurações (padrão 7)
+        var pedido = new Pedido { ClienteId = clienteId ?? 0, DataEntrega = DateTime.Today.AddDays(configuracoes.Atual.PrazoEntregaDias) };
         pedido.Itens.Add(new ItemPedido());
         return View("Form", pedido);
     }
@@ -360,14 +375,14 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
     // ==========================================================
 
     // GET /Pedidos/Orcamento/5
-    public async Task<IActionResult> Orcamento(int id)
+    public async Task<IActionResult> Orcamento(int id, [FromServices] ConfiguracoesServico configuracoes)
     {
         var pedido = await pedidos.CarregarAsync(id);
         if (pedido is null) return NotFound();
         await pedidos.ContarPedidosDaClienteAsync(pedido);
 
         ViewBag.Atelier = config.GetSection("Atelier");
-        ViewBag.ValidadeDias = config.GetValue("Atelier:ValidadeOrcamentoDias", 7);
+        ViewBag.ValidadeDias = configuracoes.Atual.ValidadeOrcamentoDias; // tela Configurações
         return View(pedido);
     }
 

@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DaniGestao.Controllers;
 
 /// <summary>Agenda: calendário do mês com os pedidos (pela data de entrega) e os aniversários das clientes.</summary>
-public class AgendaController(PapelariaContext db) : BaseController
+public class AgendaController(PapelariaContext db, ConfiguracoesServico configuracoes) : BaseController
 {
     private static readonly CultureInfo PtBR = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -67,12 +67,14 @@ public class AgendaController(PapelariaContext db) : BaseController
                 .ToList();
         }
 
-        // Lista lateral: em aberto com entrega até daqui a 7 dias (inclui atrasados)
+        // Lista lateral: em aberto com entrega nos próximos dias (quantos: tela Configurações, padrão 7; inclui atrasados)
+        var diasProximos = configuracoes.Atual.DiasProximasEntregas;
+        ViewBag.DiasProximos = diasProximos;
         vm.ProximosDias = await db.Pedidos
             .Include(p => p.Cliente)
             .Include(p => p.Itens)
             .Where(p => p.Status != StatusPedido.Entregue && p.Status != StatusPedido.Cancelado
-                        && p.DataEntrega < hoje.AddDays(8))
+                        && p.DataEntrega < hoje.AddDays(diasProximos + 1))
             .OrderBy(p => p.DataEntrega)
             .ToListAsync();
 

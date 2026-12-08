@@ -1,4 +1,5 @@
 using DaniGestao.Data;
+using DaniGestao.Models;
 using DaniGestao.Servicos;
 using Microsoft.AspNetCore.Mvc;
 
@@ -86,9 +87,16 @@ public class ImportacaoController(PapelariaContext db, BackupServico backup, ILo
         try
         {
             ResultadoImportacao resultado;
+            // Sem registro linha a linha (seriam centenas): no fim entra UMA linha de resumo no Registro de alterações
             await using (var leitura = System.IO.File.OpenRead(caminho))
+            using (db.SemRegistro())
                 resultado = await new ImportacaoPlanilha(db).ImportarAsync(leitura, simular: false);
             System.IO.File.Delete(caminho);
+
+            await db.RegistrarAsync(AcaoRegistro.Importou, "Planilha", $"Planilha {nomeArquivo ?? "(sem nome)"}",
+                $"Clientes novos: {resultado.ClientesNovos + resultado.ClientesCriadosPeloPedido} · " +
+                $"clientes atualizados: {resultado.ClientesAtualizados} · pedidos novos: {resultado.PedidosNovos} · " +
+                $"pedidos atualizados: {resultado.PedidosAtualizados}");
 
             var atualizados = resultado.ClientesAtualizados + resultado.PedidosAtualizados > 0
                 ? $" Atualizados: {resultado.ClientesAtualizados} cliente(s) e {resultado.PedidosAtualizados} pedido(s)."

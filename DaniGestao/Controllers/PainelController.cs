@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DaniGestao.Controllers;
 
 /// <summary>Tela inicial: o resumo do dia (a "lousa digital").</summary>
-public class PainelController(PapelariaContext db, BackupServico backup) : BaseController
+public class PainelController(PapelariaContext db, BackupServico backup, ConfiguracoesServico configuracoes) : BaseController
 {
     public async Task<IActionResult> Index()
     {
@@ -51,11 +51,12 @@ public class PainelController(PapelariaContext db, BackupServico backup) : BaseC
         };
         vm.ValorAReceber = vm.AReceber.Sum(p => p.ValorRestante);
 
-        // Aniversariantes: hoje e próximos 7 dias (para mandar a mensagem de aniversário)
+        // Aniversariantes: hoje e os próximos dias (quantos: tela Configurações, padrão 7) para mandar a mensagem
+        var diasAniversarios = configuracoes.Atual.DiasAniversarios;
         var comAniversario = await db.Clientes.Where(c => c.Aniversario != null).ToListAsync();
         vm.Aniversariantes = comAniversario
             .Select(c => new Aniversariante(c, Aniversarios.Proximo(c.Aniversario!.Value, hoje)))
-            .Where(a => a.Dias <= 7)
+            .Where(a => a.Dias <= diasAniversarios)
             .OrderBy(a => a.Data).ThenBy(a => a.Cliente.Nome)
             .ToList();
 

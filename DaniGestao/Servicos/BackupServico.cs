@@ -57,8 +57,9 @@ public record SugestaoPasta(string Nome, string Icone, string Caminho);
 /// </summary>
 public class BackupServico
 {
-    public const int QuantidadeGuardada = 30;
-    public const int DiasParaAviso = 3;
+    // Vêm da tela "Configurações" (o ConfiguracoesServico preenche ao abrir o programa e ao salvar)
+    public static int QuantidadeGuardada { get; set; } = Models.ConfiguracaoSistema.PadraoBackupsGuardados;
+    public static int DiasParaAviso { get; set; } = Models.ConfiguracaoSistema.PadraoDiasAvisoBackup;
     private const string NomeBanco = "dani-gestao.db";
     private const string Prefixo = "backup-";
     private const string SubPasta = "DaniGestao-Backups";
@@ -522,6 +523,7 @@ public class BackupServico
             using var scope = scopes.CreateScope();
             AtualizacaoBanco.Preparar(scope.ServiceProvider.GetRequiredService<PapelariaContext>());
             mensagens.Recarregar(); // as mensagens do WhatsApp vêm do banco restaurado
+            scope.ServiceProvider.GetRequiredService<ConfiguracoesServico>().Carregar(); // e as configurações também
             Alterar(c => { c.UltimoErro = null; c.UltimoErroEm = null; });
         }
         finally
