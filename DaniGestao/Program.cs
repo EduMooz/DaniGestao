@@ -51,6 +51,12 @@ builder.Services.AddControllersWithViews(options =>
 builder.Services.AddDbContext<PapelariaContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("Papelaria")));
 
+// ---------- Regras de negócio (serviços) ----------
+// "Scoped": um por requisição, junto com o PapelariaContext da mesma requisição (tudo salvo no mesmo SaveChanges).
+// O ASP.NET entrega os serviços prontos no construtor de quem pedir (injeção de dependência).
+builder.Services.AddScoped<EstoqueServico>();
+builder.Services.AddScoped<PedidoServico>();
+
 // ---------- Login (cookie) ----------
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -58,8 +64,12 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.LoginPath = "/Conta/Login";
         options.AccessDeniedPath = "/Conta/Login";
         options.Cookie.Name = "DaniAdmin";
-        options.ExpireTimeSpan = TimeSpan.FromDays(7);
+        // Login vale até 8 horas sem usar o sistema (cada uso renova o prazo).
+        // Sem "Manter conectada", o login some ao fechar o programa.
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
+        options.Cookie.HttpOnly = true;                    // o JavaScript da página não consegue ler o cookie
+        options.Cookie.SameSite = SameSiteMode.Strict;     // o cookie não vai junto em pedidos vindos de outros sites
     });
 builder.Services.AddAuthorization();
 
@@ -83,13 +93,12 @@ app.UseRequestLocalization(new RequestLocalizationOptions
     SupportedUICultures = [ptBR]
 });
 
-// ---------- Cria o banco na primeira execução ----------
+// ---------- Cria ou atualiza o banco (Migrations do EF Core) ----------
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<PapelariaContext>();
-    db.Database.EnsureCreated();
-    DbInicializador.AtualizarEsquema(db); // colunas novas sem perder dados
-    DbInicializador.Popular(db, app.Configuration);
+    AtualizacaoBanco.Preparar(db);                    // aplica as migrations que faltam (veja Data/AtualizacaoBanco.cs)
+    DbInicializador.Popular(db, app.Configuration);   // usuário inicial, precificação e insumos da planilha
 }
 
 if (!app.Environment.IsDevelopment())

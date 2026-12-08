@@ -90,6 +90,63 @@
       </div>
     </section>
 
+    <!-- Senha do backup -->
+    <section class="paper-card form-papel mb-4" id="senha">
+      <h2 class="block-title">
+        <i class="bi @(cfg.Protegido ? "bi-lock-fill" : "bi-unlock")"></i> Senha do backup
+        @if (cfg.Protegido)
+        {
+          <span class="mini-badge selo-protegido">protegido</span>
+        }
+        else
+        {
+          <span class="mini-badge selo-desprotegido">sem senha</span>
+        }
+      </h2>
+      @if (cfg.Protegido)
+      {
+        <p class="text-muted-ink small">Os backups novos são <strong>cifrados com a senha</strong> (AES-256). Quem pegar o arquivo — na nuvem, num pendrive ou por e-mail — não consegue ver os dados das clientes.
+          Neste computador o sistema lembra a senha sozinho, então o backup automático continua funcionando.</p>
+      }
+      else
+      {
+        <div class="alert alert-papel alert-aviso small">
+          <i class="bi bi-exclamation-triangle me-1"></i>
+          Os backups têm <strong>nome, telefone, endereço e aniversário das clientes</strong>. Sem senha, quem tiver acesso à pasta da nuvem consegue abrir o arquivo.
+          Recomendado: proteja com uma senha.
+        </div>
+      }
+      <form asp-action="DefinirSenha" method="post" class="row g-2 align-items-end" autocomplete="off">
+        <div class="col-sm-5">
+          <label class="form-label" for="senhaBackup">@(cfg.Protegido ? "Nova senha" : "Senha do backup")</label>
+          <input type="password" class="form-control" id="senhaBackup" name="senha" minlength="@BackupServico.TamanhoMinimoSenha" autocomplete="new-password" required>
+        </div>
+        <div class="col-sm-5">
+          <label class="form-label" for="confirmacaoBackup">Repita a senha</label>
+          <input type="password" class="form-control" id="confirmacaoBackup" name="confirmacao" minlength="@BackupServico.TamanhoMinimoSenha" autocomplete="new-password" required>
+        </div>
+        <div class="col-sm-2 d-grid">
+          <button class="btn btn-primaria" type="submit"><i class="bi bi-lock me-1"></i> @(cfg.Protegido ? "Trocar" : "Proteger")</button>
+        </div>
+      </form>
+      <ul class="regras-senha mt-2" data-regras-senha="senhaBackup" data-confirmacao="confirmacaoBackup">
+        <li data-regra="tamanho">8 caracteres ou mais</li>
+        <li data-regra="letra">uma letra</li>
+        <li data-regra="numero">um número</li>
+        <li data-regra="especial">um caractere especial (! @@ # $ % &amp; * - _ .)</li>
+        <li data-regra="iguais">as duas senhas iguais</li>
+      </ul>
+      <p class="small mt-2 mb-0"><i class="bi bi-pencil-square me-1"></i><strong>Anote a senha em um lugar seguro.</strong>
+        Ela é pedida para restaurar o backup em <strong>outro computador</strong> (ex.: se este estragar). Sem ela, não há como abrir o backup — nem o suporte consegue.</p>
+      @if (cfg.Protegido)
+      {
+        <form asp-action="RemoverSenha" method="post" class="mt-2"
+              onsubmit="return confirm('Desligar a senha? Os próximos backups ficarão sem proteção.');">
+          <button type="submit" class="btn btn-link btn-sm p-0 text-muted-ink">Desligar a proteção com senha</button>
+        </form>
+      }
+    </section>
+
     <!-- Lista -->
     <h2 class="block-title"><i class="bi bi-archive"></i> Backups guardados <span class="count">@Model.Backups.Count</span></h2>
     @if (Model.Backups.Count == 0)
@@ -120,7 +177,10 @@
                       <small class="d-block text-muted-ink">estado antes de uma restauração</small>
                     }
                   </td>
-                  <td class="d-none d-lg-table-cell"><small class="text-muted-ink">@b.Nome</small></td>
+                  <td class="d-none d-lg-table-cell">
+                    @if (b.Protegido) { <i class="bi bi-lock-fill text-muted-ink me-1" title="Protegido com senha"></i> }
+                    <small class="text-muted-ink">@b.Nome</small>
+                  </td>
                   <td class="text-end text-nowrap">@b.TamanhoTexto</td>
                   <td class="text-end text-nowrap">
                     <a class="btn btn-sm btn-outline-ink" asp-action="Baixar" asp-route-nome="@b.Nome" title="Baixar este backup"><i class="bi bi-download"></i></a>
@@ -143,9 +203,11 @@
     <!-- Restaurar de arquivo -->
     <section class="paper-card form-papel mb-4">
       <h2 class="block-title"><i class="bi bi-upload"></i> Restaurar de um arquivo</h2>
-      <p class="text-muted-ink small">Use quando trocar ou formatar o computador: instale o sistema, baixe da nuvem o backup mais recente (.zip) e escolha aqui.</p>
-      <form asp-action="RestaurarArquivo" method="post" enctype="multipart/form-data">
-        <input type="file" name="arquivo" accept=".zip" class="form-control mb-3" required>
+      <p class="text-muted-ink small">Use quando trocar ou formatar o computador: instale o sistema, baixe da nuvem o backup mais recente (.dgbackup ou .zip) e escolha aqui.</p>
+      <form asp-action="RestaurarArquivo" method="post" enctype="multipart/form-data" autocomplete="off">
+        <input type="file" name="arquivo" accept=".zip,.dgbackup" class="form-control mb-3" required>
+        <label class="form-label" for="senhaRestaurar">Senha do backup <small class="text-muted-ink">(se ele for protegido)</small></label>
+        <input type="password" class="form-control mb-3" id="senhaRestaurar" name="senha" autocomplete="off">
         <div class="form-check mb-3">
           <input class="form-check-input" type="checkbox" name="confirmar" value="true" id="confirmarRestauracao" required>
           <label class="form-check-label" for="confirmarRestauracao">Entendo que os dados atuais serão substituídos pelos do backup.</label>
@@ -159,6 +221,7 @@
       <h2 class="block-title"><i class="bi bi-info-circle"></i> Como funciona</h2>
       <ul class="resumo-list small">
         <li><span>O que vai no backup</span><strong>banco de dados + fotos</strong></li>
+        <li><span>Proteção</span><strong>@(cfg.Protegido ? "senha (AES-256)" : "sem senha")</strong></li>
         <li><span>Backup automático</span><strong>1 por dia</strong></li>
         <li><span>Backups guardados</span><strong>últimos @BackupServico.QuantidadeGuardada</strong></li>
         <li><span>Aviso no Painel</span><strong>após @BackupServico.DiasParaAviso dias sem backup</strong></li>

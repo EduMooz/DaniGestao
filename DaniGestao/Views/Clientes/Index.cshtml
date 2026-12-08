@@ -17,7 +17,7 @@
 
 <form method="get" class="search-bar mb-4">
   <i class="bi bi-search"></i>
-  <input type="search" name="busca" value="@busca" class="form-control" placeholder="Buscar por nome, telefone, CPF, endereço ou cidade...">
+  <input type="search" name="busca" value="@busca" class="form-control" placeholder="Buscar por nome, telefone, CPF/CNPJ, endereço ou cidade...">
   <button type="submit" class="btn btn-ink">Buscar</button>
   @if (!string.IsNullOrWhiteSpace(busca))
   {
@@ -68,7 +68,7 @@ else
               <td>
                 <a class="fw-bold text-decoration-none" asp-action="Detalhes" asp-route-id="@c.Id">@c.Nome</a>
                 @if (c.Fiel) { <partial name="_SeloFiel" /> }
-                @if (!string.IsNullOrWhiteSpace(c.Cpf)) { <small class="d-block text-muted-ink">CPF @c.Cpf</small> }
+                @if (!string.IsNullOrWhiteSpace(c.Cpf)) { <small class="d-block text-muted-ink">@(c.TipoDocumento ?? "CPF/CNPJ") @c.Cpf</small> }
                 @if (c.Aniversario is DateTime niver && niver.Month == DateTime.Today.Month)
                 {
                   <span class="mini-badge mini-badge-falta" title="Aniversário em @niver.ToString("dd/MM")"><i class="bi bi-cake2"></i> niver @niver.ToString("dd/MM")</span>

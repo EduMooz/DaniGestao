@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Testes automáticos do Dani Gestão (xUnit).
+    Rodar: Visual Studio → menu Teste → Gerenciador de Testes → "Executar todos"
+           ou, no terminal, na pasta C:\Projetos\DaniGestao:  dotnet test
+  -->
+  <PropertyGroup>
+    <!-- Mesmo "alvo" do sistema (Windows), senão não dá para referenciar o projeto -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>DaniGestao.Tests</RootNamespace>
+    <!-- O sistema usa WinForms (janela e área de transferência); os testes precisam carregar as mesmas bibliotecas -->
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Tipos do ASP.NET (controller, TempData, HttpContext) usados nos testes das telas -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- O sistema que está sendo testado -->
+    <ProjectReference Include="..\DaniGestao\DaniGestao.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <!-- Igual ao sistema: o WinForms não entra nos "using" automáticos, para não misturar nomes com o ASP.NET -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+</Project>

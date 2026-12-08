@@ -90,8 +90,11 @@ public class ImportacaoController(PapelariaContext db, BackupServico backup, ILo
                 resultado = await new ImportacaoPlanilha(db).ImportarAsync(leitura, simular: false);
             System.IO.File.Delete(caminho);
 
+            var atualizados = resultado.ClientesAtualizados + resultado.PedidosAtualizados > 0
+                ? $" Atualizados: {resultado.ClientesAtualizados} cliente(s) e {resultado.PedidosAtualizados} pedido(s)."
+                : "";
             Sucesso($"Importação concluída: {resultado.ClientesNovos + resultado.ClientesCriadosPeloPedido} cliente(s) e " +
-                    $"{resultado.PedidosNovos} pedido(s) antigo(s) cadastrados. O estoque não foi alterado.{avisoBackup}");
+                    $"{resultado.PedidosNovos} pedido(s) antigo(s) cadastrados.{atualizados} O estoque não foi alterado.{avisoBackup}");
             ViewBag.NomeArquivo = nomeArquivo;
             return View("Previa", resultado);
         }

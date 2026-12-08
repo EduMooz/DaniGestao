@@ -10,6 +10,15 @@
   </div>
 </div>
 
+@if (ViewBag.Obrigatoria == true)
+{
+  <div class="alert alert-papel alert-aviso mb-4">
+    <i class="bi bi-shield-lock me-1"></i>
+    <strong>Primeiro acesso:</strong> a senha atual é a senha inicial do sistema, que está escrita no manual (Readme).
+    Crie uma senha só sua para liberar o sistema.
+  </div>
+}
+
 <div class="row">
   <div class="col-lg-6">
     <form asp-action="AlterarSenha" method="post" class="paper-card" novalidate>
@@ -22,6 +31,14 @@
         <label asp-for="NovaSenha" class="form-label"></label>
         <input asp-for="NovaSenha" class="form-control" autocomplete="new-password">
         <span asp-validation-for="NovaSenha" class="text-danger small"></span>
+        <ul class="regras-senha mt-2" data-regras-senha="NovaSenha" data-confirmacao="ConfirmarSenha">
+          <li data-regra="tamanho">8 caracteres ou mais</li>
+          <li data-regra="letra">uma letra</li>
+          <li data-regra="numero">um número</li>
+          <li data-regra="especial">um caractere especial (! @@ # $ % &amp; * - _ .)</li>
+          <li data-regra="iguais">as duas senhas iguais</li>
+        </ul>
+        <small class="d-block text-muted-ink">Dica: uma frase curta fácil de lembrar, com número e símbolo (ex.: "Papel-roxo-2026!").</small>
       </div>
       <div class="mb-4">
         <label asp-for="ConfirmarSenha" class="form-label"></label>

@@ -9,7 +9,10 @@ public enum TipoArquivo
     [Display(Name = "Arte aprovada")] ArteAprovada = 0,
     [Display(Name = "Rascunho da arte")] Rascunho = 1,
     [Display(Name = "Referência da cliente")] Referencia = 2,
-    [Display(Name = "Outro")] Outro = 3
+    [Display(Name = "Outro")] Outro = 3,
+    [Display(Name = "Comprovante de pagamento")] Comprovante = 4,
+    /// <summary>Foto do produto pronto/entregue: só aparece quando o pedido está "Entregue".</summary>
+    [Display(Name = "Foto final")] FotoFinal = 5
 }
 
 public static class TipoArquivoExtensions
@@ -19,8 +22,14 @@ public static class TipoArquivoExtensions
         TipoArquivo.ArteAprovada => "Arte aprovada",
         TipoArquivo.Rascunho => "Rascunho da arte",
         TipoArquivo.Referencia => "Referência da cliente",
+        TipoArquivo.Comprovante => "Comprovante de pagamento",
+        TipoArquivo.FotoFinal => "Foto final",
         _ => "Outro"
     };
+
+    /// <summary>Tipos que são da arte (podem ser "aprovados" e virar a arte do orçamento).</summary>
+    public static bool EhDaArte(this TipoArquivo tipo) =>
+        tipo is TipoArquivo.ArteAprovada or TipoArquivo.Rascunho or TipoArquivo.Referencia or TipoArquivo.Outro;
 
     public static string Css(this TipoArquivo tipo) => "arq-" + tipo.ToString().ToLowerInvariant();
 }
@@ -64,3 +73,6 @@ public class ArquivoPedido
         ? $"{Tamanho / 1024d / 1024d:0.0} MB"
         : $"{Math.Max(1, Tamanho / 1024)} KB";
 }
+
+/// <summary>Dados para a galeria de fotos (partial _GaleriaArquivos): o pedido e os arquivos a mostrar.</summary>
+public record GaleriaArquivos(int PedidoId, IReadOnlyList<ArquivoPedido> Arquivos);

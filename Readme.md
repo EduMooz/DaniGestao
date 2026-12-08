@@ -6,10 +6,11 @@ Foi feito em ASP.NET Core MVC (.NET 10) com banco SQLite e roda como **programa 
 ## Tecnologias
 
 - ASP.NET Core MVC (.NET 10) com Razor Views
-- Entity Framework Core + SQLite
+- Entity Framework Core + SQLite (com Migrations)
 - WinForms + WebView2 (janela do programa no Windows)
 - Bootstrap 5 e Bootstrap Icons
 - Chart.js (gráfico do relatório), html2pdf.js (orçamento em PDF) e ViaCEP (busca de endereço pelo CEP)
+- xUnit (testes automáticos, projeto DaniGestao.Tests)
 
 ## Telas
 
@@ -20,9 +21,9 @@ Foi feito em ASP.NET Core MVC (.NET 10) com banco SQLite e roda como **programa 
 | **Painel** | Resumo do dia: **aniversariantes** (hoje e próximos 7 dias, com botão da mensagem de aniversário), atrasados, prontos para entregar, em produção, orçamentos, quanto falta receber, materiais para comprar e totais do mês |
 | **Pedidos** | Lista com filtros (em aberto, atrasados, por status, a receber) e busca por **número do pedido** (abre direto, em qualquer etapa: `190`, `#190`, `nº 190`), cliente, produto ou personalização. Ao **excluir** o último pedido, o número dele volta a ficar livre para o próximo |
 | **Novo/Editar pedido** | Cliente, data do pedido, prazo, **vários itens** (produto do **catálogo** com o preço aplicado, quantidade, personalização e **adicionais**), **materiais utilizados calculados pela ficha** (ficha × quantidade) + materiais extras, **tempo previsto**, total e **valor no Pix**, **entrega ou retirada** com endereço e **valor do frete**, condição de pagamento, **taxa de urgência** (caixa de seleção, somada ao total) e status |
-| **Detalhes do pedido** | Linha do tempo, **mudar a data de entrega** (fica anotado nas observações), **tempo de produção previsto × real**, itens e adicionais, dados da entrega, **recebimentos** (entrada, restante...), **fotos da arte** (referência, rascunhos, arte aprovada), materiais, mensagem pronta no WhatsApp |
+| **Detalhes do pedido** | Linha do tempo, **mudar a data de entrega** (fica anotado nas observações), **tempo de produção previsto × real**, itens e adicionais, dados da entrega, **recebimentos** (entrada, restante...), **fotos da arte** (referência, rascunhos, arte aprovada), **comprovantes de pagamento**, **foto final** (pedido entregue), materiais, mensagem pronta no WhatsApp |
 | **Orçamento em PDF** | Documento A4 com a marca do atelier, itens, adicionais, total, condição de pagamento, prazo e arte aprovada; botão para **baixar o PDF** e abrir o WhatsApp da cliente com a mensagem pronta |
-| **Clientes** | Cadastro com WhatsApp, CPF (validado), CEP (preenche o endereço automaticamente pelo ViaCEP), endereço, aniversário, observações e marcação de **cliente fiel** (pode pagar depois) e **selo de cliente fiel** 👑 (coroa) a partir de 3 pedidos; histórico e quanto cada cliente deve |
+| **Clientes** | Cadastro com WhatsApp, **CPF ou CNPJ no mesmo campo** (o sistema descobre qual é pelo tamanho, valida o dígito verificador e aceita o CNPJ alfanumérico de 2026), CEP (preenche o endereço automaticamente pelo ViaCEP), endereço, aniversário, observações e marcação de **cliente fiel** (pode pagar depois) e **selo de cliente fiel** 👑 (coroa) a partir de 3 pedidos; histórico e quanto cada cliente deve |
 | **Catálogo** | Produtos com **ficha de custo** (tempo de produção + materiais), **custo total, preço sugerido, preço aplicado, preço no Pix e markup real**, aviso quando o preço aplicado fica abaixo do sugerido; **adicionais** (incrementos, ex.: nome em dourado) — a Dani cadastra, edita, desativa e exclui |
 | **Mensagens** | Textos prontos do WhatsApp para cada etapa do pedido (orçamento, arte, produção, pronto, entregue, cobrança), para o envio do orçamento em PDF e para o **aniversário**; variáveis como `{nome}`, `{produtos}`, `{total}`, `{data_entrega}` e prévia de como fica |
 | **Precificação** | Salário desejado, dias e horas de trabalho, **custos fixos** (lista editável), % de lucro padrão, **tarifa bancária** (15%) e **taxa de urgência** (R$ 15,00); mostra mão de obra e custo fixo **por hora e por minuto** (igual à aba "Custos Fixos" da planilha) |
@@ -112,6 +113,9 @@ Conferência com a planilha (*ESPECIAL - Planner Literário*: 60 min, materiais 
 - **Enviar no WhatsApp com PDF**: o navegador gera o PDF e envia ao sistema, que o salva em `Documentos\Dani Gestão\Orçamentos`, **copia o arquivo para a área de transferência** (como o "Copiar" do Explorador, `Clipboard.SetFileDropList` numa thread STA) e abre a conversa da cliente com a mensagem pronta. Na conversa, **Ctrl+V** anexa o PDF e **Enter** envia. O link `wa.me` não aceita anexos; anexar sozinho só seria possível com a API paga do WhatsApp Business.
 - Os dados do atelier no orçamento (nome, WhatsApp, Instagram, e-mail, cidade, chave Pix e validade) ficam em `appsettings.json`, na seção `Atelier`.
 - **Fotos da arte**: JPG, PNG, WEBP, GIF ou PDF (até 10 MB cada), marcadas como referência, rascunho, arte aprovada ou outro. A arte aprovada aparece no orçamento.
+- **Comprovantes de pagamento**: anexados pelo botão **Anexar** no cartão **Pagamento** (ou escolhendo "Comprovante de pagamento" no envio de fotos); ficam listados no próprio cartão Pagamento.
+- **Foto final**: quando o pedido está **Entregue**, aparece o cartão **Foto final** para enviar a foto do produto pronto/entregue (o sistema recusa foto final em outra etapa).
+- Os três usam a mesma galeria (`Views/Pedidos/_GaleriaArquivos.cshtml`, uma *partial view*) e o mesmo envio (`EnviarArquivos`); o que muda é o `TipoArquivo` (`Comprovante` e `FotoFinal` são novos — gravados como texto, sem mudar o banco).
 - As fotos ficam na pasta `DaniGestao/Arquivos/pedidos/{número do pedido}`, **fora do `wwwroot`** (só abrem com login) e **fora do GitHub** (`.gitignore`). Ao excluir o pedido, a pasta é apagada.
 
 ## Histórico: vendas e compras de meses anteriores
@@ -129,7 +133,11 @@ Menu **Importar planilha** (ou o botão nas telas de Pedidos e Clientes). O arqu
 - **Abas e colunas achadas pelo título** do cabeçalho (sem diferença de acento e maiúscula), então a ordem das colunas pode mudar. As colunas cinza (automáticas) são ignoradas.
 - **Clientes:** nome, telefone (formatado como `(16) 99999-9999`), bairro (vai para o endereço; "Retirada" vira observação), cidade, aniversário, filhos e "como conheceu" (vão para as observações). A data de cadastro vira a data da **primeira compra**, para o "Novos clientes" do relatório bater com a época.
 - **Pedidos:** cada linha vira um pedido **antigo** (`Historico = true`), **entregue**, com um item (o texto de "Produto(s)" e o valor total) e um **pagamento** na data do pedido. O **nº da planilha vira o nº do pedido** quando está livre. Categoria e pós-venda vão para as observações. O **custo** (material, frete e taxas) fica em `CustoInformado` e entra no **custo do mês** do relatório.
-- **Sem duplicar:** cliente com o mesmo nome não é cadastrada de novo; pedido com a mesma cliente, data e valor é pulado. Dá para importar de novo depois de acrescentar linhas.
+- **Sincronização (importar de novo depois de editar a planilha):**
+  - **Cliente que já existe** (mesmo nome) é **atualizada** com o que a planilha preenche: telefone, cidade, aniversário, linhas "Filhos:" e "Como conheceu:" das observações e o bairro (só se o endereço do sistema estiver vazio ou for só um bairro, sem número — um endereço completo digitado no sistema é mantido). O que foi escrito à mão nas observações continua lá, e nada é apagado por estar vazio na planilha.
+  - **Pedido que já veio da planilha** é reconhecido pelo **nº** anotado nas observações ("Importado da planilha (pedido nº 12)") e **atualizado**: cliente, data do pedido, entrega, produto, valor (o pagamento lançado pela importação acompanha), custo, categoria e pós-venda. Se o pedido foi mexido no sistema (mais de um item ou pagamentos lançados à mão), essa parte não é trocada e aparece um aviso.
+  - **Pedidos feitos direto no sistema nunca são alterados** pela planilha. Linhas apagadas da planilha não apagam nada no sistema.
+  - A **prévia** separa **novos**, **será atualizado** (com cada mudança, ex.: *telefone: (16) 99778-5142 → (16) 99447-7561*) e **sem mudança**, e avisa entregas com data antes do pedido.
 - **Segurança:** primeiro só a **prévia** (nada é gravado); ao confirmar, o sistema faz um **backup** ("…-antes-de-importar.zip") e grava tudo de uma vez.
 
 ## Mensagens do WhatsApp
@@ -146,12 +154,23 @@ Menu **Importar planilha** (ou o botão nas telas de Pedidos e Clientes). O arqu
 
 O sistema **não se conecta direto à nuvem**. Ele salva o backup numa pasta do computador; se essa pasta estiver dentro do **OneDrive** ou do **Google Drive para computador**, o aplicativo deles envia o arquivo para a nuvem sozinho. Assim funciona com qualquer um dos dois (ou com um pendrive), e trocar de serviço é só mudar a pasta na tela **Backup**. Ligar o sistema às APIs do Google/Microsoft exigiria cadastro de aplicativo, login OAuth e guarda de tokens — desnecessário para um sistema que roda num computador só.
 
-- **O que vai no backup:** um `.zip` (`backup-AAAA-MM-DD_HHMMSS.zip`) com uma cópia do banco feita com `VACUUM INTO` (segura mesmo com o sistema aberto) e a pasta `Arquivos` (fotos dos pedidos).
+- **O que vai no backup:** um `.zip` (`backup-AAAA-MM-DD_HHMMSS.zip`) — ou, com senha cadastrada, um **`.dgbackup` cifrado** (veja *Segurança e proteção dos dados*) — com uma cópia do banco feita com `VACUUM INTO` (segura mesmo com o sistema aberto) e a pasta `Arquivos` (fotos dos pedidos).
 - **Automático:** um por dia, 30 segundos depois de abrir o sistema ou, se ele ficar aberto, na virada do dia (verifica a cada 30 minutos, via `BackgroundService`). Se falhar, tenta de novo a cada 30 minutos.
 - **Pasta:** escolhida na tela (o sistema sugere o OneDrive, o Google Drive e pendrives que encontrar). Sem escolha, usa `Documentos\DaniGestao-Backups`. A pasta e a data do último backup ficam em `backup.json`, fora do banco — restaurar um backup antigo não muda essa configuração.
 - **Limpeza:** ficam os **30 mais recentes**; os mais antigos são apagados.
-- **Restaurar:** de um backup da lista ou de um `.zip` enviado (computador novo). O sistema confere se o arquivo é mesmo um backup, **guarda o estado atual antes** (`...-antes-de-restaurar.zip`), copia o banco com a API de backup do SQLite, troca as fotos e atualiza o banco se o backup for de uma versão anterior.
+- **Restaurar:** de um backup da lista ou de um arquivo enviado (`.zip` ou `.dgbackup`, computador novo — o protegido pede a senha). O sistema confere se o arquivo é mesmo um backup, **guarda o estado atual antes** (`...-antes-de-restaurar.zip`), copia o banco com a API de backup do SQLite, troca as fotos e atualiza o banco se o backup for de uma versão anterior.
 - **Aviso no Painel:** quando a última tentativa falhou (pasta não existe, pendrive desconectado...) ou quando passa de 3 dias sem backup.
+
+## Segurança e proteção dos dados
+
+- **Senha forte (login e backup):** pelo menos 8 caracteres, com **letra, número e caractere especial** (`Servicos/RegraSenha.cs`). A tela marca em verde cada regra cumprida enquanto ela digita; quem decide é o servidor, que diz exatamente o que falta (ex.: "A senha precisa ter um número e ter um caractere especial").
+- **Backup com senha:** na tela **Backup → Senha do backup**, a Dani cadastra uma senha e os backups passam a ser arquivos **`.dgbackup` cifrados com AES-256-GCM** (`Servicos/CriptografiaBackup.cs`). A senha vira a chave por **PBKDF2** (SHA-256, 200 mil repetições, sal aleatório); o GCM também detecta arquivo alterado ou senha errada. Sem a senha, o arquivo não abre nem como .zip.
+- **Backup automático continua sozinho:** a senha fica no `backup.json` **cifrada pelo Windows (DPAPI)** — só o usuário do Windows deste computador consegue lê-la. Em **outro computador**, a restauração pede a senha digitada. **Sem a senha, não há como abrir o backup**: por isso a tela pede para anotá-la.
+- **Troca obrigatória da senha inicial:** enquanto a senha for a do `appsettings.json`, o login recebe a marca `TrocarSenha` e o `BaseController.OnActionExecuting` manda toda tela para **Alterar senha**. A nova senha precisa ser forte (veja acima) e não pode ser a inicial.
+- **Limite de tentativas:** 5 senhas erradas seguidas bloqueiam o login por 5 minutos (`Servicos/TentativasLogin.cs`).
+- **Login mais curto:** sem "Manter conectada", o login acaba ao fechar o programa; marcado, vale até **8 horas sem uso**. Cookie `HttpOnly` e `SameSite=Strict`.
+- **Já existia:** sistema só acessível pelo próprio computador (`127.0.0.1`), login obrigatório em todas as telas, senha com hash PBKDF2, proteção CSRF em todos os formulários, consultas parametrizadas (EF Core) e proteção contra "zip slip" na restauração.
+- **LGPD (boas práticas):** guardar só os dados necessários das clientes, excluir o cadastro quando a cliente pedir, proteger os backups com senha e ativar a verificação em duas etapas na conta da nuvem (OneDrive/Google).
 
 ## Programa para Windows (janela própria)
 
@@ -183,7 +202,7 @@ O sistema abre como um **programa**: uma janela "Dani Gestão", com ícone na ba
    - **Programa (janela)** — padrão: abre a janela do programa.
    - **Navegador** — abre no navegador em `https://localhost:7180`, como antes (útil para usar as ferramentas do navegador).
 
-**Login inicial:** usuário `dani` e senha `papelaria123`. Troque a senha em **Alterar senha**, no menu.
+**Primeiro acesso:** usuário `dani` e a senha inicial definida em `AdminInicial:Senha` no `appsettings.json`. No primeiro login o sistema **obriga a criar uma senha nova** (senha forte: 8+ caracteres com letra, número e caractere especial) antes de liberar as telas.
 
 > Pelo terminal: `cd DaniGestao` e depois `dotnet run` (janela) ou `dotnet run -- --navegador` (navegador).
 
@@ -191,7 +210,14 @@ O sistema abre como um **programa**: uma janela "Dani Gestão", com ícone na ba
 
 - **SQLite**: o arquivo `dani-gestao.db` é criado sozinho na pasta `DaniGestao` na primeira execução.
 - Rodando pelo Visual Studio (modo *Development*), o sistema carrega **dados fictícios** de clientes, pedidos e materiais, úteis para os prints do relatório. Para começar vazio, mude `CarregarDadosDeExemplo` para `false` em `appsettings.Development.json` e apague o `dani-gestao.db`.
-- O banco é criado com `EnsureCreated()`. Colunas e tabelas novas de versões mais recentes (CPF, CEP, valor, medida e frete do material, frete do pedido, materiais do pedido, histórico do estoque, catálogo, adicionais, fotos, precificação e fichas de custo) são acrescentadas automaticamente na inicialização por `DbInicializador.AtualizarEsquema`, **sem apagar os dados**. Materiais antigos em metro viram centímetro (quantidades × 100, valor por unidade ÷ 100) e os de peso viram unidade.
+- **Migrations do EF Core:** o banco é criado e atualizado pelas migrations da pasta `Migrations` (o histórico das mudanças do banco em C#). Ao abrir, `AtualizacaoBanco.Preparar` chama `Database.Migrate()`, que aplica só as migrations que faltam e anota cada uma na tabela `__EFMigrationsHistory`, **sem apagar os dados**.
+- **Bancos de antes das Migrations** (o da Dani até esta versão, ou um backup antigo restaurado) não têm esse histórico: o sistema completa as colunas pelo jeito antigo (`DbInicializador.AtualizarEsquema`) e anota a migration `Inicial` como já aplicada (*baseline*). Daí em diante, só migrations novas são aplicadas. Materiais antigos em metro viram centímetro (quantidades × 100, valor por unidade ÷ 100) e os de peso viram unidade.
+- **Mudou um Model? (para quem programa)**
+  1. Altere a classe (ex.: nova propriedade em `Cliente`).
+  2. No Visual Studio: **Ferramentas → Gerenciador de Pacotes do NuGet → Console do Gerenciador de Pacotes**, projeto padrão `DaniGestao`, e rode `Add-Migration NomeDaMudanca` (ex.: `Add-Migration ClienteInstagram`).
+  3. Confira o arquivo gerado em `Migrations/` (métodos `Up` = aplicar e `Down` = desfazer) e rode o sistema: a migration é aplicada sozinha, aqui e no computador da Dani na próxima atualização.
+  - Errou antes de rodar? `Remove-Migration` apaga a última. **Não use `Update-Database`**: quem aplica é o próprio sistema ao abrir.
+  - Os comandos usam `Data/FabricaContextoDesign.cs`, que cria o `PapelariaContext` sem abrir o sistema inteiro.
 - Na primeira execução, a precificação já vem com os valores da planilha da Dani (salário R$ 2.000, 22 dias × 8 h, lucro 30%, cartão 15% e os 16 custos fixos, total R$ 3.654,79) e os **163 insumos** da planilha (`Data/InsumosPlanilha.cs`), sem controle de estoque. Isso acontece uma vez só: insumos excluídos depois não voltam.
 
 ## Modelagem de dados
@@ -233,6 +259,23 @@ Valores **calculados** (não ficam no banco): preço de cada unidade = preço ba
 
 **Status do pedido:** Orçamento → Elaboração de arte → Em produção → Pronto → Entregue (ou Cancelado).
 
+## Arquitetura: telas (controllers) e regras (serviços)
+
+O sistema segue o padrão **MVC** com uma camada de **serviços** para as regras de negócio:
+
+```
+Navegador/janela ──► Controller (tela) ──► Serviço (regra de negócio) ──► PapelariaContext (EF Core) ──► SQLite
+                         │                        │
+                     View (Razor)          sem TempData/ModelState/View:
+                  mensagens e redirecionamentos   só regras e banco → testável
+```
+
+- **Controller** recebe o formulário, chama o serviço e decide **qual mensagem mostrar** (verde, vermelha, amarela) e **para onde ir**. Ex.: `PedidosController.AvancarStatus` chama `PedidoServico.AvancarEtapaAsync` e, conforme o resultado, mostra "Pedido #12 agora está: Em produção" ou o motivo de não ter avançado.
+- **`PedidoServico`**: montar o pedido do formulário (preço com adicionais, tempo e materiais da ficha, entrega, "pagar depois"), regras de pagamento por etapa, salvar, editar (acertando o estoque), avançar etapa e excluir (devolvendo o material e liberando o número).
+- **`EstoqueServico`**: conferir faltas, dar baixa, devolver, aviso de estoque baixo e desvincular o número de um pedido excluído do histórico.
+- **Injeção de dependência:** os serviços são registrados no `Program.cs` com `AddScoped` (um por requisição) e chegam prontos no construtor do controller. Como usam o **mesmo `PapelariaContext`** da requisição, tudo é gravado junto no mesmo `SaveChanges`.
+- **Por que separar:** o `PedidosController` caiu de ~45 mil para ~32 mil caracteres, cada regra fica num lugar só (reaproveitável por outras telas) e os testes (`PedidoServicoTests`, `EstoqueTests`) conferem as regras **sem tela, TempData ou HttpContext**.
+
 ## Estrutura
 
 ```
@@ -243,9 +286,11 @@ DaniGestao/
 │                             MovimentacaoEstoque, Produto, AdicionalCatalogo, ItemAdicional,
 │                             ArquivoPedido, Usuario, ProdutoMaterial, ConfiguracaoPrecificacao,
 │                             CustoFixo, cálculo do preço (Precificacao.cs), enums e validações
-├── Data/                   → PapelariaContext (EF Core) e DbInicializador (dados iniciais
-│                             e atualização do banco sem perder dados)
+├── Data/                   → PapelariaContext (EF Core), AtualizacaoBanco (Migrations), FabricaContextoDesign
+│                             (comandos de migration) e DbInicializador (dados iniciais)
+├── Migrations/             → histórico das mudanças do banco (gerado pelo Add-Migration)
 ├── Servicos/               → SenhaHelper (hash da senha), WhatsApp (links com mensagem pronta),
+│                             PedidoServico e EstoqueServico (regras de negócio dos pedidos e do estoque),
 │                             HistoricoEstoque (registro das movimentações), PrecificacaoDados, LeitorExcel e ImportacaoPlanilha (importar a planilha), Aniversarios (datas de aniversário), MensagensWhatsApp (textos e variáveis) e BackupServico
 │                             (backup/restauração + BackupAutomatico, o backup diário)
 ├── Controllers/            → Conta, Painel, Agenda, Pedidos, Clientes, Catalogo, Estoque, Precificacao, Mensagens, Relatorios, Importacao, Backup
@@ -253,7 +298,34 @@ DaniGestao/
 ├── Views/                  → telas (Razor + Bootstrap 5)
 ├── Arquivos/               → fotos dos pedidos (criada sozinha, fora do GitHub)
 └── wwwroot/                → css/site.css, css/orcamento.css, js/site.js, js/pedido-form.js
+
+DaniGestao.Tests/           → testes automáticos (xUnit): PrecificacaoTests, PedidoTests, EstoqueTests,
+                              RelatorioTests, ImportacaoTests, WhatsAppTests, DocumentosTests, SegurancaTests, PedidoServicoTests, MigracoesTests e a pasta Apoio
+                              (banco de teste na memória, dados de exemplo, planilha .xlsx de teste)
 ```
+
+## Testes automáticos
+
+O projeto **DaniGestao.Tests** (xUnit), na mesma solução, confere sozinho as regras mais importantes do sistema, para que uma mudança futura não quebre um cálculo sem ninguém perceber.
+
+- **Rodar:** no Visual Studio, menu **Teste → Gerenciador de Testes → Executar todos** (ou `dotnet test` na pasta `C:\Projetos\DaniGestao`). Verde = tudo certo; vermelho mostra qual regra quebrou e por quê.
+- **Banco de teste:** cada teste cria um **SQLite só na memória** (`Apoio/BancoDeTeste.cs`), com as mesmas tabelas do sistema. Ele some no fim do teste: o `dani-gestao.db` nunca é tocado.
+- **O que é testado:**
+
+| Arquivo | O que confere |
+|---|---|
+| `PrecificacaoTests` | Valor por minuto, custo, margem, preço no Pix e com tarifa (ex.: 60 min + R$ 48,50 → R$ 135,51), lote (R$ 135,51 ÷ 5 = R$ 27,10), limites |
+| `PedidoTests` | Total (itens + frete + urgência), falta pagar, entrada (antecipado / 50% / depois), quando mexe no estoque, cliente fiel 👑 |
+| `EstoqueTests` | Custo com frete, material em falta, histórico; baixa ao entrar "Em produção" (pela tela), bloqueio sem material, orçamento sem pagamento, pedido antigo sem baixa, exclusão devolvendo o material e liberando o número (pelo `PedidoServico`) |
+| `PedidoServicoTests` | Preço com adicionais, materiais da ficha × quantidade ÷ lote, retirada sem frete, endereço do cadastro, "pagar depois" só para fiel, erros de prazo e de pedido vazio, regra de pagamento por etapa e edição acertando o estoque |
+| `MigracoesTests` | A migration `Inicial` existe, banco novo criado pelas migrations, banco de antes das migrations adotado sem perder dados e abrir de novo não muda nada |
+| `DocumentosTests` | CPF ou CNPJ: descobre o tipo, valida (inclusive o CNPJ alfanumérico, com o exemplo oficial da Receita) e formata |
+| `SegurancaTests` | Backup cifrado (abre com a senha certa, recusa senha errada e arquivo alterado), hash da senha, bloqueio após 5 tentativas e regra de senha forte (letra, número e caractere especial) |
+| `RelatorioTests` | Vendido (só confirmados do mês), recebido, custo do mês (baixas + custo da planilha) e a sobra estimada |
+| `ImportacaoTests` | Planilha .xlsx montada no teste: prévia sem gravar, clientes, pedidos antigos pagos com o nº da planilha, sem duplicar ao importar de novo, avisos e erros; **sincronização**: cliente e pedido atualizados pela planilha editada (sem perder o que foi escrito no sistema), endereço completo mantido e pedido feito no sistema intocado |
+| `WhatsAppTests` | Link com 55 e emojis (👑), telefone inválido, formatação de telefone, coroa na mensagem, abrir sozinho a partir de "Em produção" |
+
+- **Padrão dos testes (AAA):** cada teste **monta** os dados (Arrange), **executa** a regra (Act) e **confere** o resultado com `Assert` (Assert). Os nomes dos testes dizem a regra em português, então a lista do Gerenciador de Testes funciona como uma "documentação viva" das regras do atelier.
 
 ## Identidade visual
 

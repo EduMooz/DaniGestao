@@ -16,6 +16,21 @@ public class CpfAttribute : ValidationAttribute
     }
 }
 
+/// <summary>
+/// Valida CPF ou CNPJ no mesmo campo: 11 números = CPF; 14 caracteres = CNPJ (inclusive o CNPJ alfanumérico,
+/// com letras, emitido desde julho de 2026). Campo vazio é aceito (é opcional).
+/// </summary>
+public class CpfOuCnpjAttribute : ValidationAttribute
+{
+    public CpfOuCnpjAttribute() : base("CPF ou CNPJ inválido. Confira os números (CPF tem 11 números; CNPJ tem 14 caracteres).") { }
+
+    public override bool IsValid(object? value)
+    {
+        if (value is not string texto || string.IsNullOrWhiteSpace(texto)) return true;
+        return Documentos.CpfOuCnpjValido(texto);
+    }
+}
+
 /// <summary>Valida CEP (8 números). Campo vazio é aceito.</summary>
 public class CepAttribute : ValidationAttribute
 {
@@ -28,7 +43,7 @@ public class CepAttribute : ValidationAttribute
     }
 }
 
-/// <summary>Funções de apoio para CPF e CEP.</summary>
+/// <summary>Funções de apoio para CPF, CNPJ e CEP.</summary>
 public static class Documentos
 {
     public static string SoNumeros(string? texto) =>
@@ -49,6 +64,66 @@ public static class Documentos
         }
 
         return Digito(9) == n[9] - '0' && Digito(10) == n[10] - '0';
+    }
+
+    /// <summary>
+    /// Só letras e números, em maiúsculas ("12.abc.345/01de-35" → "12ABC34501DE35").
+    /// O CNPJ alfanumérico pode ter letras; o CPF só números.
+    /// </summary>
+    public static string SoLetrasENumeros(string? texto) =>
+        new((texto ?? "").Where(char.IsAsciiLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
+
+    /// <summary>"CPF", "CNPJ" ou null, pelo tamanho: 11 números = CPF; 14 caracteres = CNPJ.</summary>
+    public static string? TipoDocumento(string? documento)
+    {
+        var d = SoLetrasENumeros(documento);
+        return d.Length == 11 && d.All(char.IsAsciiDigit) ? "CPF" : d.Length == 14 ? "CNPJ" : null;
+    }
+
+    public static bool CpfOuCnpjValido(string documento) => TipoDocumento(documento) switch
+    {
+        "CPF" => CpfValido(documento),
+        "CNPJ" => CnpjValido(documento),
+        _ => false
+    };
+
+    /// <summary>
+    /// Valida o CNPJ pelo módulo 11 (regra da Receita Federal). Vale para o CNPJ numérico e o alfanumérico:
+    /// cada caractere vale "código ASCII − 48" ("0" = 0 ... "9" = 9, "A" = 17 ... "Z" = 42).
+    /// As 12 primeiras posições podem ter letras; os 2 dígitos verificadores são sempre números.
+    /// </summary>
+    public static bool CnpjValido(string cnpj)
+    {
+        var c = SoLetrasENumeros(cnpj);
+        if (c.Length != 14 || !char.IsAsciiDigit(c[12]) || !char.IsAsciiDigit(c[13])) return false;
+        if (c.Distinct().Count() == 1) return false; // ex.: 00.000.000/0000-00
+
+        int Digito(int quantidade)
+        {
+            // Pesos de 2 a 9, da direita para a esquerda, recomeçando em 2 depois do 9
+            var soma = 0;
+            for (var i = 0; i < quantidade; i++)
+            {
+                var peso = 2 + (quantidade - 1 - i) % 8;
+                soma += (c[i] - 48) * peso;
+            }
+            var resto = soma % 11;
+            return resto < 2 ? 0 : 11 - resto;
+        }
+
+        return Digito(12) == c[12] - '0' && Digito(13) == c[13] - '0';
+    }
+
+    /// <summary>CPF → 000.000.000-00; CNPJ → 00.000.000/0000-00 (com letras em maiúsculas). Outro texto fica como veio.</summary>
+    public static string? FormatarCpfOuCnpj(string? documento)
+    {
+        var d = SoLetrasENumeros(documento);
+        return TipoDocumento(documento) switch
+        {
+            "CPF" => $"{d[..3]}.{d[3..6]}.{d[6..9]}-{d[9..]}",
+            "CNPJ" => $"{d[..2]}.{d[2..5]}.{d[5..8]}/{d[8..12]}-{d[12..]}",
+            _ => string.IsNullOrWhiteSpace(documento) ? null : documento.Trim()
+        };
     }
 
     /// <summary>000.000.000-00</summary>

@@ -1,0 +1,38 @@
+@model GaleriaArquivos
+@* Galeria de fotos/arquivos do pedido, usada nos cartões "Fotos da arte", "Foto final" e "Pagamento" (comprovantes).
+   Cada foto: miniatura (abre em outra janela), tipo, descrição, data e tamanho; "aprovar" (só arte) e excluir. *@
+<div class="galeria">
+  @foreach (var arq in Model.Arquivos.OrderBy(a => a.Tipo).ThenByDescending(a => a.EnviadoEm))
+  {
+    <figure class="galeria-item @arq.Tipo.Css()">
+      <a asp-action="Arquivo" asp-route-id="@arq.Id" target="_blank" class="galeria-thumb" title="Abrir @arq.NomeOriginal">
+        @if (arq.EhImagem)
+        {
+          <img src="@Url.Action("Arquivo", new { id = arq.Id })" alt="@arq.NomeOriginal" loading="lazy">
+        }
+        else
+        {
+          <span class="galeria-pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</span>
+        }
+      </a>
+      <figcaption>
+        <span class="arq-badge">@arq.Tipo.Nome()</span>
+        @if (!string.IsNullOrWhiteSpace(arq.Descricao)) { <span class="d-block small fw-bold">@arq.Descricao</span> }
+        <small class="text-muted-ink d-block">@arq.EnviadoEm.ToString("dd/MM/yyyy HH:mm") · @arq.TamanhoTexto</small>
+        <div class="d-flex gap-1 mt-1">
+          @if (arq.Tipo.EhDaArte() && arq.Tipo != TipoArquivo.ArteAprovada)
+          {
+            <form asp-action="AlterarTipoArquivo" asp-route-id="@Model.PedidoId" asp-route-arquivoId="@arq.Id" method="post">
+              <input type="hidden" name="tipo" value="@TipoArquivo.ArteAprovada">
+              <button type="submit" class="btn btn-link btn-sm p-0" title="Marcar como arte aprovada"><i class="bi bi-patch-check"></i> aprovar</button>
+            </form>
+          }
+          <form asp-action="ExcluirArquivo" asp-route-id="@Model.PedidoId" asp-route-arquivoId="@arq.Id" method="post" class="ms-auto"
+                onsubmit="return confirm('Excluir este arquivo?');">
+            <button type="submit" class="btn btn-link btn-sm p-0 text-danger" title="Excluir"><i class="bi bi-trash"></i></button>
+          </form>
+        </div>
+      </figcaption>
+    </figure>
+  }
+</div>

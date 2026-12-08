@@ -733,3 +733,26 @@ body { background-image: radial-gradient(rgba(120, 72, 144, .09) 1px, transparen
 .selo-fiel { display: inline-flex; align-items: center; gap: .25rem; margin-left: .4rem; padding: .1rem .55rem .1rem .45rem; border-radius: 999px; background: #FFF4D1; color: #8A6A00; font-family: "DM Sans", sans-serif; font-size: .78rem; font-weight: 700; line-height: 1.5; vertical-align: middle; white-space: nowrap; }
 .selo-fiel svg { width: 1.05em; height: 1.05em; fill: #D4A017; }
 .page-title .selo-fiel { font-size: .95rem; }
+
+/* ---------- Senha do backup ---------- */
+.selo-protegido { background: #DCF5E3; color: #1D5B33; }
+.selo-desprotegido { background: #FBEFCB; color: #6B4F0E; }
+
+/* ---------- Importar planilha: novo / atualizado ---------- */
+.linha-atualizada td { background: #FFF8E6; }
+.selo-atualizado { background: #FBEFCB; color: #6B4F0E; }
+.selo-novo { background: #DCF5E3; color: #1D5B33; }
+.lista-mudancas { margin: .25rem 0 0; padding-left: 1rem; font-size: .8rem; color: var(--ink-soft); }
+
+/* ---------- Comprovantes e foto final ---------- */
+.arq-comprovante .arq-badge { background: #FBEFCB; color: #6B4F0E; }
+.arq-fotofinal { border: 2px solid #C9A227; }
+.arq-fotofinal .arq-badge { background: #FFF4D1; color: #8A6A00; }
+#pagamento .galeria { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.cartao-foto-final { border-top: 3px solid #C9A227; }
+
+/* ---------- Regras de senha forte ---------- */
+.regras-senha { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .8rem; color: var(--ink-soft); }
+.regras-senha li::before { content: "○ "; }
+.regras-senha li.ok { color: #1D5B33; font-weight: 600; }
+.regras-senha li.ok::before { content: "✓ "; }

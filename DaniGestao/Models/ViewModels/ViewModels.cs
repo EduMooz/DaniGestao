@@ -14,8 +14,9 @@ public class LoginViewModel
     [DataType(DataType.Password)]
     public string Senha { get; set; } = "";
 
-    [Display(Name = "Manter conectada neste computador")]
-    public bool Lembrar { get; set; } = true;
+    /// <summary>Marcado: o login dura até 8 horas sem uso. Desmarcado: só até fechar o programa.</summary>
+    [Display(Name = "Manter conectada (até 8 horas sem uso)")]
+    public bool Lembrar { get; set; }
 
     public string? ReturnUrl { get; set; }
 }
@@ -29,7 +30,7 @@ public class AlterarSenhaViewModel
 
     [Display(Name = "Nova senha")]
     [Required(ErrorMessage = "Informe a nova senha.")]
-    [StringLength(100, MinimumLength = 6, ErrorMessage = "A nova senha precisa ter pelo menos 6 caracteres.")]
+    [StringLength(100, MinimumLength = 8, ErrorMessage = "A nova senha precisa ter pelo menos 8 caracteres.")]
     [DataType(DataType.Password)]
     public string NovaSenha { get; set; } = "";
 

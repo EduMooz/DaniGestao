@@ -8,6 +8,11 @@
 
     // Valor sugerido no campo de pagamento: o que falta para liberar a produção ou o restante
     var sugestao = Model.FaltaParaProduzir > 0 ? Model.FaltaParaProduzir : Model.ValorRestante;
+
+    // Arquivos do pedido separados por cartão
+    var arquivosArte = Model.Arquivos.Where(a => a.Tipo.EhDaArte()).ToList();   // referência, rascunhos, arte aprovada, outro
+    var fotosFinais = Model.Arquivos.Where(a => a.Tipo == TipoArquivo.FotoFinal).ToList();
+    var comprovantes = Model.Arquivos.Where(a => a.Tipo == TipoArquivo.Comprovante).ToList();
 }
 
 <div class="page-head">
@@ -133,16 +138,16 @@ else
       </div>
     </section>
 
-    <!-- Fotos da arte -->
+    <!-- Fotos da arte. Comprovantes ficam no cartão "Pagamento" e a foto final no cartão dela -->
     <section class="paper-card mb-4" id="fotos">
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <h2 class="block-title mb-0"><i class="bi bi-images"></i> Fotos da arte <span class="count">@Model.Arquivos.Count</span></h2>
-        <button class="btn btn-outline-ink btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#formFotos" aria-expanded="@(Model.Arquivos.Count == 0 ? "true" : "false")">
+        <h2 class="block-title mb-0"><i class="bi bi-images"></i> Fotos da arte <span class="count">@arquivosArte.Count</span></h2>
+        <button class="btn btn-outline-ink btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#formFotos" aria-expanded="@(arquivosArte.Count == 0 ? "true" : "false")">
           <i class="bi bi-cloud-upload me-1"></i> Enviar fotos
         </button>
       </div>
 
-      <div class="collapse @(Model.Arquivos.Count == 0 ? "show" : "")" id="formFotos">
+      <div class="collapse @(arquivosArte.Count == 0 ? "show" : "")" id="formFotos">
         <form asp-action="EnviarArquivos" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" class="upload-box mb-3">
           <div class="row g-2 align-items-end">
             <div class="col-md-5">
@@ -152,7 +157,7 @@ else
             <div class="col-md-3">
               <label class="form-label small" for="tipoArquivo">O que é</label>
               <select class="form-select" id="tipoArquivo" name="tipo">
-                @foreach (var t in Enum.GetValues<TipoArquivo>())
+                @foreach (var t in Enum.GetValues<TipoArquivo>().Where(t => t != TipoArquivo.FotoFinal))
                 {
                   if (t == TipoArquivo.Rascunho)
                   {
@@ -167,59 +172,61 @@ else
             </div>
             <div class="col-md-3">
               <label class="form-label small" for="descArquivo">Descrição <span class="text-muted-ink">(opcional)</span></label>
-              <input type="text" class="form-control" id="descArquivo" name="descricao" maxlength="200" placeholder="Ex.: versão 2, capa">
+              <input type="text" class="form-control" id="descArquivo" name="descricao" maxlength="200" placeholder="Ex.: versão 2, Pix da entrada">
             </div>
             <div class="col-md-1 d-grid">
               <button type="submit" class="btn btn-primaria" title="Enviar"><i class="bi bi-upload"></i></button>
             </div>
           </div>
-          <small class="text-muted-ink d-block mt-2">JPG, PNG, WEBP, GIF ou PDF, até 10 MB cada. Dá para escolher várias de uma vez. As fotos ficam guardadas no computador da Dani (não vão para o GitHub).</small>
+          <small class="text-muted-ink d-block mt-2">JPG, PNG, WEBP, GIF ou PDF, até 10 MB cada. Dá para escolher várias de uma vez. Comprovante de pagamento enviado por aqui vai para o cartão "Pagamento".</small>
         </form>
       </div>
 
-      @if (Model.Arquivos.Count == 0)
+      @if (arquivosArte.Count == 0)
       {
         <p class="empty-line mb-0">Nenhuma foto ainda. Envie a referência da cliente, os rascunhos e a arte aprovada.</p>
       }
       else
       {
-        <div class="galeria">
-          @foreach (var arq in Model.Arquivos.OrderBy(a => a.Tipo).ThenByDescending(a => a.EnviadoEm))
-          {
-            <figure class="galeria-item @arq.Tipo.Css()">
-              <a asp-action="Arquivo" asp-route-id="@arq.Id" target="_blank" class="galeria-thumb" title="Abrir @arq.NomeOriginal">
-                @if (arq.EhImagem)
-                {
-                  <img src="@Url.Action("Arquivo", new { id = arq.Id })" alt="@arq.NomeOriginal" loading="lazy">
-                }
-                else
-                {
-                  <span class="galeria-pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</span>
-                }
-              </a>
-              <figcaption>
-                <span class="arq-badge">@arq.Tipo.Nome()</span>
-                @if (!string.IsNullOrWhiteSpace(arq.Descricao)) { <span class="d-block small fw-bold">@arq.Descricao</span> }
-                <small class="text-muted-ink d-block">@arq.EnviadoEm.ToString("dd/MM/yyyy HH:mm") · @arq.TamanhoTexto</small>
-                <div class="d-flex gap-1 mt-1">
-                  @if (arq.Tipo != TipoArquivo.ArteAprovada)
-                  {
-                    <form asp-action="AlterarTipoArquivo" asp-route-id="@Model.Id" asp-route-arquivoId="@arq.Id" method="post">
-                      <input type="hidden" name="tipo" value="@TipoArquivo.ArteAprovada">
-                      <button type="submit" class="btn btn-link btn-sm p-0" title="Marcar como arte aprovada"><i class="bi bi-patch-check"></i> aprovar</button>
-                    </form>
-                  }
-                  <form asp-action="ExcluirArquivo" asp-route-id="@Model.Id" asp-route-arquivoId="@arq.Id" method="post" class="ms-auto"
-                        onsubmit="return confirm('Excluir este arquivo?');">
-                    <button type="submit" class="btn btn-link btn-sm p-0 text-danger" title="Excluir"><i class="bi bi-trash"></i></button>
-                  </form>
-                </div>
-              </figcaption>
-            </figure>
-          }
-        </div>
+        <partial name="_GaleriaArquivos" model="@(new GaleriaArquivos(Model.Id, arquivosArte))" />
       }
     </section>
+
+    <!-- Foto final: aparece quando o pedido está "Entregue" (ou se já tiver alguma) -->
+    @if (Model.Status == StatusPedido.Entregue || fotosFinais.Count > 0)
+    {
+      <section class="paper-card mb-4 cartao-foto-final" id="foto-final">
+        <h2 class="block-title"><i class="bi bi-camera"></i> Foto final <span class="count">@fotosFinais.Count</span></h2>
+        <p class="text-muted-ink small">Foto do pedido pronto/entregue: para guardar o resultado, mostrar no Instagram ou comparar com a arte aprovada.</p>
+        @if (Model.Status == StatusPedido.Entregue)
+        {
+          <form asp-action="EnviarArquivos" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" class="upload-box mb-3">
+            <input type="hidden" name="tipo" value="@TipoArquivo.FotoFinal">
+            <div class="row g-2 align-items-end">
+              <div class="col-md-6">
+                <label class="form-label small" for="fotosFinais">Fotos</label>
+                <input type="file" class="form-control" id="fotosFinais" name="arquivos" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.pdf" required>
+              </div>
+              <div class="col-md-5">
+                <label class="form-label small" for="descFinal">Descrição <span class="text-muted-ink">(opcional)</span></label>
+                <input type="text" class="form-control" id="descFinal" name="descricao" maxlength="200" placeholder="Ex.: embalagem, entrega">
+              </div>
+              <div class="col-md-1 d-grid">
+                <button type="submit" class="btn btn-primaria" title="Enviar foto final"><i class="bi bi-upload"></i></button>
+              </div>
+            </div>
+          </form>
+        }
+        @if (fotosFinais.Count == 0)
+        {
+          <p class="empty-line mb-0">Nenhuma foto final ainda.</p>
+        }
+        else
+        {
+          <partial name="_GaleriaArquivos" model="@(new GaleriaArquivos(Model.Id, fotosFinais))" />
+        }
+      </section>
+    }
 
     <!-- Materiais utilizados -->
     <section class="paper-card mb-4">
@@ -370,7 +377,7 @@ else
 
   <div class="col-xl-4">
     <!-- Pagamento -->
-    <section class="paper-card mb-4">
+    <section class="paper-card mb-4" id="pagamento">
       <h2 class="block-title"><i class="bi bi-cash-coin"></i> Pagamento</h2>
       <p class="mb-2"><span class="mini-badge ms-0">@Model.CondicaoPagamento.Nome()</span> <small class="text-muted-ink">@Model.CondicaoPagamento.Descricao()</small></p>
 
@@ -403,6 +410,18 @@ else
           }
         </ul>
       }
+
+      <!-- Comprovantes de pagamento (Pix, transferência...) -->
+      <h3 class="mini-title mt-3">Comprovantes <span class="count">@comprovantes.Count</span></h3>
+      @if (comprovantes.Count > 0)
+      {
+        <partial name="_GaleriaArquivos" model="@(new GaleriaArquivos(Model.Id, comprovantes))" />
+      }
+      <form asp-action="EnviarArquivos" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" class="d-flex gap-2 mt-2">
+        <input type="hidden" name="tipo" value="@TipoArquivo.Comprovante">
+        <input type="file" class="form-control form-control-sm" name="arquivos" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.pdf" required aria-label="Comprovante de pagamento">
+        <button type="submit" class="btn btn-outline-ink btn-sm text-nowrap"><i class="bi bi-receipt me-1"></i> Anexar</button>
+      </form>
 
       @if (Model.ValorRestante > 0 && Model.Status != StatusPedido.Cancelado)
       {

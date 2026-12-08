@@ -22,11 +22,11 @@ public class ClientesController(PapelariaContext db) : BaseController
         if (!string.IsNullOrWhiteSpace(busca))
         {
             var termo = busca.Trim().ToLower();
-            var cpfFormatado = Documentos.FormatarCpf(busca) ?? termo; // permite buscar CPF com ou sem pontos
+            var cpfFormatado = Documentos.FormatarCpfOuCnpj(busca) ?? termo; // permite buscar CPF/CNPJ com ou sem pontos
             consulta = consulta.Where(c =>
                 c.Nome.ToLower().Contains(termo) ||
                 c.Telefone.Contains(termo) ||
-                (c.Cpf != null && (c.Cpf.Contains(termo) || c.Cpf == cpfFormatado)) ||
+                (c.Cpf != null && (c.Cpf.ToLower().Contains(termo) || c.Cpf == cpfFormatado)) ||
                 (c.Endereco != null && c.Endereco.ToLower().Contains(termo)) ||
                 (c.Cidade != null && c.Cidade.ToLower().Contains(termo)));
         }
@@ -120,17 +120,20 @@ public class ClientesController(PapelariaContext db) : BaseController
         return RedirectToAction(nameof(Index));
     }
 
-    /// <summary>Formata CPF/CEP (000.000.000-00 / 00000-000) e não deixa repetir CPF.</summary>
+    /// <summary>
+    /// Formata CPF/CNPJ (000.000.000-00 ou 00.000.000/0000-00) e CEP (00000-000)
+    /// e não deixa o mesmo CPF/CNPJ em duas clientes.
+    /// </summary>
     private async Task PadronizarEValidar(Cliente cliente, int idAtual)
     {
-        cliente.Cpf = Documentos.FormatarCpf(cliente.Cpf);
+        cliente.Cpf = Documentos.FormatarCpfOuCnpj(cliente.Cpf);
         cliente.Cep = Documentos.FormatarCep(cliente.Cep);
 
-        if (!string.IsNullOrWhiteSpace(cliente.Cpf) && Documentos.CpfValido(cliente.Cpf))
+        if (!string.IsNullOrWhiteSpace(cliente.Cpf) && Documentos.CpfOuCnpjValido(cliente.Cpf))
         {
             var outro = await db.Clientes.FirstOrDefaultAsync(c => c.Cpf == cliente.Cpf && c.Id != idAtual);
             if (outro is not null)
-                ModelState.AddModelError(nameof(Cliente.Cpf), $"Este CPF já está cadastrado para {outro.Nome}.");
+                ModelState.AddModelError(nameof(Cliente.Cpf), $"Este {cliente.TipoDocumento} já está cadastrado para {outro.Nome}.");
         }
     }
 }

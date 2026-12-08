@@ -46,7 +46,37 @@ document.querySelectorAll(".alert-sucesso").forEach((alerta) => {
   setTimeout(() => bootstrap.Alert.getOrCreateInstance(alerta).close(), 5000);
 });
 
-// 5) Máscaras de CPF (000.000.000-00) e CEP (00000-000)
+// 5) Máscaras de CPF (000.000.000-00), CPF/CNPJ e CEP (00000-000)
+// CPF ou CNPJ no mesmo campo: até 11 números = CPF; mais que isso (ou com letra) = CNPJ 00.000.000/0000-00.
+// O CNPJ alfanumérico (desde julho de 2026) pode ter letras nas 12 primeiras posições.
+document.querySelectorAll('[data-mascara="cpf-cnpj"]').forEach((campo) => {
+  const dica = campo.closest("div")?.querySelector("[data-tipo-documento]");
+  const textoDica = dica?.textContent;
+
+  const formatar = () => {
+    const d = campo.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 14);
+    const ehCnpj = d.length > 11 || /[A-Z]/.test(d);
+    if (!ehCnpj) {
+      campo.value = d
+        .replace(/^(\d{3})(\d)/, "$1.$2")
+        .replace(/^(\d{3})\.(\d{3})(\d)/, "$1.$2.$3")
+        .replace(/\.(\d{3})(\d)/, ".$1-$2");
+    } else {
+      campo.value = d
+        .replace(/^(\w{2})(\w)/, "$1.$2")
+        .replace(/^(\w{2})\.(\w{3})(\w)/, "$1.$2.$3")
+        .replace(/^(\w{2})\.(\w{3})\.(\w{3})(\w)/, "$1.$2.$3/$4")
+        .replace(/\/(\w{4})(\w)/, "/$1-$2");
+    }
+    if (dica) {
+      dica.textContent = d.length === 11 && !ehCnpj ? "CPF (pessoa)"
+        : d.length === 14 ? "CNPJ (empresa)"
+        : textoDica;
+    }
+  };
+  campo.addEventListener("input", formatar);
+  if (campo.value) formatar();
+});
 document.querySelectorAll('[data-mascara="cpf"]').forEach((campo) => {
   campo.addEventListener("input", () => {
     const d = campo.value.replace(/\D/g, "").slice(0, 11);
@@ -96,4 +126,29 @@ document.querySelectorAll("[data-busca-cep]").forEach((campo) => {
       if (status) status.textContent = "Sem internet para buscar o CEP. Preencha à mão.";
     }
   });
+});
+
+// 7) Regras de senha forte (login e backup): marca em verde cada regra cumprida enquanto digita.
+//    A conferência que vale é a do servidor (RegraSenha.cs); aqui é só para ajudar.
+document.querySelectorAll("[data-regras-senha]").forEach((lista) => {
+  const campo = document.getElementById(lista.dataset.regrasSenha);
+  const confirmacao = document.getElementById(lista.dataset.confirmacao);
+  if (!campo) return;
+
+  const regras = {
+    tamanho: (s) => s.length >= 8,
+    letra: (s) => /\p{L}/u.test(s),
+    numero: (s) => /\d/.test(s),
+    especial: (s) => /[^\p{L}\d\s]/u.test(s),
+    iguais: (s) => s.length > 0 && confirmacao !== null && confirmacao.value === s
+  };
+  const atualizar = () => {
+    lista.querySelectorAll("[data-regra]").forEach((item) => {
+      const regra = regras[item.dataset.regra];
+      item.classList.toggle("ok", !!regra && regra(campo.value));
+    });
+  };
+  campo.addEventListener("input", atualizar);
+  confirmacao?.addEventListener("input", atualizar);
+  atualizar();
 });

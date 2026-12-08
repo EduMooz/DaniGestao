@@ -37,7 +37,7 @@
         <dd>@Model.Telefone</dd>
         @if (!string.IsNullOrWhiteSpace(Model.Cpf))
         {
-          <dt>CPF</dt>
+          <dt>@(Model.TipoDocumento ?? "CPF / CNPJ")</dt>
           <dd>@Model.Cpf</dd>
         }
         <dt>Endereço</dt>

@@ -9,8 +9,9 @@ namespace DaniGestao.Data;
 public static class DbInicializador
 {
     /// <summary>
-    /// Acrescenta no banco as colunas criadas em versões novas do sistema, sem apagar os dados.
-    /// (O EnsureCreated só cria o banco do zero; ele não altera um banco que já existe.)
+    /// JEITO ANTIGO (antes das Migrations): acrescenta as colunas criadas em versões novas, sem apagar os dados.
+    /// Hoje só é usado para "adotar" um banco criado antes das Migrations (veja AtualizacaoBanco).
+    /// NÃO acrescente nada aqui: mudança nova no banco = nova migration (Add-Migration NomeDaMudanca).
     /// </summary>
     public static void AtualizarEsquema(PapelariaContext db)
     {

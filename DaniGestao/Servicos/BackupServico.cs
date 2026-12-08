@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -19,6 +20,16 @@ public class ConfiguracaoBackup
     public string? UltimoErro { get; set; }
     public DateTime? UltimoErroEm { get; set; }
 
+    /// <summary>
+    /// Senha do backup, guardada cifrada pelo Windows (DPAPI): só o usuário do Windows deste computador consegue ler.
+    /// Assim o backup automático usa a senha sem perguntar, e quem copiar o backup.json para outro computador não consegue lê-la.
+    /// </summary>
+    public string? SenhaProtegida { get; set; }
+
+    /// <summary>True quando os backups novos são protegidos com senha.</summary>
+    [JsonIgnore]
+    public bool Protegido => !string.IsNullOrEmpty(SenhaProtegida);
+
     /// <summary>True quando a última tentativa falhou (e não houve backup com sucesso depois).</summary>
     [JsonIgnore]
     public bool UltimaTentativaFalhou => UltimoErro is not null && (UltimoBackup is null || UltimoErroEm > UltimoBackup);
@@ -32,6 +43,9 @@ public record ArquivoBackup(string Nome, string Caminho, DateTime Data, long Tam
         : $"{Math.Max(1, Tamanho / 1024)} KB";
 
     public bool AntesDeRestaurar => Nome.Contains("antes-de-restaurar", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Backup protegido com senha (.dgbackup).</summary>
+    public bool Protegido => Nome.EndsWith(CriptografiaBackup.Extensao, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Pasta sugerida na tela (OneDrive, Google Drive, pendrive, Documentos).</summary>
@@ -138,6 +152,47 @@ public class BackupServico
         return null;
     }
 
+    // ------------------------------------------------------------------ senha do backup
+
+    public const int TamanhoMinimoSenha = RegraSenha.TamanhoMinimo;
+
+    // "Tempero" extra da proteção do Windows: só este sistema usa este valor
+    private static readonly byte[] EntropiaDpapi = "DaniGestao-senha-do-backup"u8.ToArray();
+
+    /// <summary>Liga a proteção com senha (ou troca a senha). Retorna a mensagem de erro, ou null se deu certo.</summary>
+    public string? DefinirSenha(string? senha, string? confirmacao)
+    {
+        // Mesma regra da senha do login: 8+ caracteres, com letra, número e caractere especial
+        if (RegraSenha.Validar(senha) is { } erro)
+            return erro.Replace("A senha precisa", "A senha do backup precisa");
+        if (senha != confirmacao)
+            return "As senhas não são iguais.";
+
+        var protegida = ProtectedData.Protect(Encoding.UTF8.GetBytes(senha!), EntropiaDpapi, DataProtectionScope.CurrentUser);
+        Alterar(c => c.SenhaProtegida = Convert.ToBase64String(protegida));
+        return null;
+    }
+
+    /// <summary>Desliga a proteção: os próximos backups voltam a ser .zip comuns (os protegidos continuam com a senha).</summary>
+    public void RemoverSenha() => Alterar(c => c.SenhaProtegida = null);
+
+    /// <summary>A senha guardada (decifrada pelo Windows), ou null se não houver ou se o backup.json veio de outro computador.</summary>
+    private string? SenhaGuardada()
+    {
+        var protegida = LerConfiguracao().SenhaProtegida;
+        if (string.IsNullOrEmpty(protegida)) return null;
+        try
+        {
+            var bytes = ProtectedData.Unprotect(Convert.FromBase64String(protegida), EntropiaDpapi, DataProtectionScope.CurrentUser);
+            return Encoding.UTF8.GetString(bytes);
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException)
+        {
+            log.LogWarning(ex, "A senha do backup guardada não pôde ser lida (backup.json de outro computador ou usuário?)");
+            return null;
+        }
+    }
+
     /// <summary>Procura OneDrive, Google Drive e pendrives neste computador.</summary>
     public List<SugestaoPasta> Sugestoes()
     {
@@ -234,16 +289,21 @@ public class BackupServico
     {
         if (string.IsNullOrWhiteSpace(nome) || nome != Path.GetFileName(nome) ||
             !nome.StartsWith(Prefixo, StringComparison.OrdinalIgnoreCase) ||
-            !nome.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            !ExtensaoDeBackup(nome))
             return null;
         var caminho = Path.Combine(PastaAtual, nome);
         return File.Exists(caminho) ? caminho : null;
     }
 
     private static IEnumerable<FileInfo> ArquivosDeBackup(string pasta) =>
-        new DirectoryInfo(pasta).GetFiles($"{Prefixo}*.zip")
-            .Where(f => f.Extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+        new DirectoryInfo(pasta).GetFiles($"{Prefixo}*")
+            .Where(f => ExtensaoDeBackup(f.Name))
             .OrderByDescending(f => f.LastWriteTime);
+
+    /// <summary>.zip (sem senha) ou .dgbackup (protegido com senha).</summary>
+    private static bool ExtensaoDeBackup(string nome) =>
+        nome.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+        nome.EndsWith(CriptografiaBackup.Extensao, StringComparison.OrdinalIgnoreCase);
 
     // ------------------------------------------------------------------ fazer backup
 
@@ -273,7 +333,11 @@ public class BackupServico
         Directory.CreateDirectory(pasta);
 
         var agora = DateTime.Now;
-        var nome = $"{Prefixo}{agora:yyyy-MM-dd_HHmmss}{(sufixo is null ? "" : "-" + sufixo)}.zip";
+        var senha = SenhaGuardada();
+        if (LerConfiguracao().Protegido && senha is null)
+            throw new InvalidOperationException("a senha do backup não pôde ser lida neste computador. Cadastre a senha de novo na tela de Backup.");
+        var extensao = senha is null ? ".zip" : CriptografiaBackup.Extensao;
+        var nome = $"{Prefixo}{agora:yyyy-MM-dd_HHmmss}{(sufixo is null ? "" : "-" + sufixo)}{extensao}";
         var destino = Path.Combine(pasta, nome);
         var parcial = destino + ".parcial";
         var pastaTemp = Path.Combine(Path.GetTempPath(), $"DaniGestao-backup-{Guid.NewGuid():N}");
@@ -292,10 +356,12 @@ public class BackupServico
                 await comando.ExecuteNonQueryAsync(ct);
             }
 
-            // 2) Monta o .zip (com nome provisório, para a nuvem não enviar um arquivo pela metade)
+            // 2) Monta o .zip (com nome provisório, para a nuvem não enviar um arquivo pela metade).
+            //    Com senha, o .zip é montado na pasta temporária e só o arquivo cifrado vai para a pasta do backup.
+            var zipMontado = senha is null ? parcial : Path.Combine(pastaTemp, "backup.zip");
             await Task.Run(() =>
             {
-                using var zip = ZipFile.Open(parcial, ZipArchiveMode.Create);
+                using var zip = ZipFile.Open(zipMontado, ZipArchiveMode.Create);
                 zip.CreateEntryFromFile(copiaBanco, NomeBanco, CompressionLevel.Optimal);
 
                 var pastaArquivos = Path.Combine(pastaSistema, "Arquivos");
@@ -312,8 +378,12 @@ public class BackupServico
                 using var escritor = new StreamWriter(leia.Open(), Encoding.UTF8);
                 escritor.WriteLine($"Backup do sistema da Dani feito em {agora:dd/MM/yyyy} às {agora:HH:mm:ss}.");
                 escritor.WriteLine("Contém o banco de dados (dani-gestao.db) e as fotos dos pedidos (pasta Arquivos).");
-                escritor.WriteLine("Para restaurar: abra o sistema > Backup > Restaurar de um arquivo, e escolha este .zip.");
+                escritor.WriteLine("Para restaurar: abra o sistema > Backup > Restaurar de um arquivo, e escolha este arquivo.");
             }, ct);
+
+            // 3) Protegido: cifra o .zip com a senha (AES-256)
+            if (senha is not null)
+                await Task.Run(() => CriptografiaBackup.Proteger(zipMontado, parcial, senha), ct);
 
             File.Move(parcial, destino, overwrite: true);
         }
@@ -350,7 +420,9 @@ public class BackupServico
     /// Volta o sistema para o estado de um backup (.zip).
     /// Antes de substituir, faz um backup do estado atual ("...-antes-de-restaurar.zip").
     /// </summary>
-    public async Task RestaurarAsync(string arquivoZip, CancellationToken ct = default)
+    /// <param name="arquivo">O backup: .zip comum ou protegido com senha (.dgbackup).</param>
+    /// <param name="senhaDigitada">Senha digitada na tela (para backup protegido). Se vazia, tenta a senha guardada neste computador.</param>
+    public async Task RestaurarAsync(string arquivo, string? senhaDigitada = null, CancellationToken ct = default)
     {
         await trava.WaitAsync(ct);
         var pastaTemp = Path.Combine(Path.GetTempPath(), $"DaniGestao-restaurar-{Guid.NewGuid():N}");
@@ -362,6 +434,32 @@ public class BackupServico
         {
             Directory.CreateDirectory(pastaTemp);
             var bancoTemp = Path.Combine(pastaTemp, NomeBanco);
+
+            // 0) Backup protegido: decifra para um .zip temporário (tenta a senha digitada e depois a guardada)
+            var arquivoZip = arquivo;
+            if (CriptografiaBackup.EstaProtegido(arquivo))
+            {
+                arquivoZip = Path.Combine(pastaTemp, "backup-aberto.zip");
+                var senhas = new[] { senhaDigitada, SenhaGuardada() }.Where(s => !string.IsNullOrEmpty(s)).Distinct().ToList();
+                if (senhas.Count == 0)
+                    throw new InvalidOperationException("este backup é protegido por senha. Digite a senha do backup para restaurar.");
+
+                var abriu = false;
+                foreach (var senha in senhas)
+                {
+                    try
+                    {
+                        CriptografiaBackup.Abrir(arquivo, arquivoZip, senha!);
+                        abriu = true;
+                        break;
+                    }
+                    catch (SenhaDoBackupIncorretaException) { /* tenta a próxima */ }
+                }
+                if (!abriu)
+                    throw new InvalidOperationException(string.IsNullOrEmpty(senhaDigitada)
+                        ? "este backup foi protegido com outra senha. Digite a senha que era usada quando ele foi feito."
+                        : "a senha do backup está incorreta.");
+            }
 
             // 1) Abre e confere o .zip antes de mexer em qualquer coisa
             using (var zip = ZipFile.OpenRead(arquivoZip))
@@ -419,9 +517,10 @@ public class BackupServico
                     $"os dados foram restaurados, mas as fotos não puderam ser trocadas ({ex.Message}). Feche o sistema, abra de novo e restaure outra vez.", ex);
             }
 
-            // 5) Um backup antigo pode ser de uma versão anterior: cria as colunas/tabelas novas
+            // 5) Um backup antigo pode ser de uma versão anterior: aplica as migrations que faltam
+            //    (e "adota" um backup de antes das Migrations, como na abertura do sistema)
             using var scope = scopes.CreateScope();
-            DbInicializador.AtualizarEsquema(scope.ServiceProvider.GetRequiredService<PapelariaContext>());
+            AtualizacaoBanco.Preparar(scope.ServiceProvider.GetRequiredService<PapelariaContext>());
             mensagens.Recarregar(); // as mensagens do WhatsApp vêm do banco restaurado
             Alterar(c => { c.UltimoErro = null; c.UltimoErroEm = null; });
         }

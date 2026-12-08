@@ -87,6 +87,7 @@
           }
         </p>
         @if (!string.IsNullOrWhiteSpace(cliente?.Telefone)) { <p>WhatsApp: @cliente.Telefone</p> }
+        @if (!string.IsNullOrWhiteSpace(cliente?.Cpf)) { <p>@(cliente.TipoDocumento ?? "CPF/CNPJ"): @cliente.Cpf</p> }
         @if (!string.IsNullOrWhiteSpace(cliente?.Email)) { <p>@cliente.Email</p> }
       </div>
       <div>

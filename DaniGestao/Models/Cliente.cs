@@ -18,10 +18,18 @@ public class Cliente
     [StringLength(20, ErrorMessage = "Telefone muito longo.")]
     public string Telefone { get; set; } = "";
 
-    [Display(Name = "CPF")]
-    [Cpf]
-    [StringLength(14, ErrorMessage = "CPF inválido.")]
+    /// <summary>
+    /// CPF (pessoa) ou CNPJ (empresa), no mesmo campo: o sistema descobre qual é pelo tamanho.
+    /// A coluna continua se chamando "Cpf" para não precisar renomear no banco.
+    /// </summary>
+    [Display(Name = "CPF / CNPJ")]
+    [CpfOuCnpj]
+    [StringLength(18, ErrorMessage = "CPF ou CNPJ muito longo.")]
     public string? Cpf { get; set; }
+
+    /// <summary>"CPF", "CNPJ" ou null — para mostrar o nome certo na tela e no orçamento.</summary>
+    [NotMapped]
+    public string? TipoDocumento => Documentos.TipoDocumento(Cpf);
 
     [Display(Name = "E-mail")]
     [EmailAddress(ErrorMessage = "Digite um e-mail válido.")]

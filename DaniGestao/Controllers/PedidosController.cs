@@ -8,8 +8,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DaniGestao.Controllers;
 
-/// <summary>Pedidos: itens, entrega/retirada, andamento e pagamentos.</summary>
-public class PedidosController(PapelariaContext db, IConfiguration config, IWebHostEnvironment env) : BaseController
+/// <summary>
+/// Tela de pedidos: lista, formulário, andamento, orçamento, fotos e pagamentos.
+/// As regras de negócio (montar o pedido, pagamento, etapas, estoque, exclusão) ficam no PedidoServico e no EstoqueServico;
+/// aqui a tela recebe o formulário, chama o serviço e decide qual mensagem mostrar e para onde ir.
+/// </summary>
+public class PedidosController(PapelariaContext db, IConfiguration config, IWebHostEnvironment env,
+                               PedidoServico pedidos, EstoqueServico estoque) : BaseController
 {
     private const string CamposEditaveis =
         "ClienteId,DataPedido,DataEntrega,FormaEntrega,EnderecoEntrega,ValorFrete,TaxaUrgencia,CondicaoPagamento,Status,Observacoes,Historico,Itens,Materiais";
@@ -88,18 +93,10 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
 
     public async Task<IActionResult> Detalhes(int id)
     {
-        var pedido = await CarregarPedido(id);
+        var pedido = await pedidos.CarregarAsync(id);
         if (pedido is null) return NotFound();
-        await ContarPedidosDaCliente(pedido);
+        await pedidos.ContarPedidosDaClienteAsync(pedido);
         return View(pedido);
-    }
-
-    /// <summary>Conta no banco os pedidos confirmados da cliente (para o selo de cliente fiel 👑).</summary>
-    private async Task ContarPedidosDaCliente(Pedido pedido)
-    {
-        if (pedido.Cliente is null) return;
-        pedido.Cliente.QuantidadePedidos = await db.Pedidos.CountAsync(p =>
-            p.ClienteId == pedido.ClienteId && p.Status != StatusPedido.Orcamento && p.Status != StatusPedido.Cancelado);
     }
 
     // ==========================================================
@@ -130,12 +127,13 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
 
         // Cliente que não é fiel só pode começar em "Em produção" (ou depois) com o pagamento recebido
         // (pedido antigo é só registro: a regra não vale)
-        if (cliente is not null && !pedido.Historico)
-            ValidarStatusComPagamento(pedido, cliente, pagamentoValor ?? 0);
+        if (cliente is not null && !pedido.Historico &&
+            PedidoServico.ErroStatusSemPagamento(pedido, cliente, pagamentoValor ?? 0) is { } erroPagamento)
+            ModelState.AddModelError(nameof(Pedido.Status), erroPagamento);
 
         // Se já vai começar "Em produção" (ou depois), precisa ter material no estoque (pedido antigo não confere)
         if (pedido.MexeNoEstoque)
-            foreach (var falta in await VerificarFaltas(pedido.Materiais))
+            foreach (var falta in await estoque.VerificarFaltasAsync(pedido.Materiais))
                 ModelState.AddModelError(string.Empty, $"Estoque insuficiente — {falta}");
 
         if (!ModelState.IsValid || cliente is null)
@@ -146,31 +144,20 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
             return View("Form", pedido);
         }
 
-        if (pagamentoValor > 0)
-            pedido.Pagamentos.Add(new Pagamento { Data = pedido.DataPedido, Valor = pagamentoValor.Value, Forma = pagamentoForma, Observacao = "Recebido ao fazer o pedido" });
-
-        db.Pedidos.Add(pedido);
-        await db.SaveChangesAsync(); // salva primeiro para ter o número do pedido no histórico do estoque
-
-        if (pedido.MexeNoEstoque && pedido.Materiais.Count > 0)
-        {
-            await MovimentarEstoque(pedido.Materiais, -1, pedido.Id);
-            pedido.EstoqueBaixado = true;
-            await db.SaveChangesAsync();
-        }
+        await pedidos.SalvarNovoAsync(pedido, pagamentoValor, pagamentoForma);
 
         Sucesso($"Pedido #{pedido.Id} registrado!" +
                 (pedido.EstoqueBaixado ? " Materiais baixados do estoque." :
                  pedido.Historico ? " Pedido antigo: o estoque de hoje não foi alterado." : ""));
-        AvisarRegraDePagamento(pedido);
-        await AvisarEstoqueBaixo(pedido.Materiais);
+        AvisoSeHouver(PedidoServico.AvisoRegraDePagamento(pedido));
+        AvisoSeHouver(await estoque.AvisoEstoqueBaixoAsync(pedido.Materiais));
         return RedirectToAction(nameof(Detalhes), new { id = pedido.Id });
     }
 
     [HttpGet]
     public async Task<IActionResult> Editar(int id)
     {
-        var pedido = await CarregarPedido(id);
+        var pedido = await pedidos.CarregarAsync(id);
         if (pedido is null) return NotFound();
 
         await CarregarClientes();
@@ -180,25 +167,21 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
     [HttpPost]
     public async Task<IActionResult> Editar(int id, [Bind(CamposEditaveis)] Pedido dados, [FromServices] MensagensWhatsApp mensagens)
     {
-        var pedido = await CarregarPedido(id);
+        var pedido = await pedidos.CarregarAsync(id);
         if (pedido is null) return NotFound();
         var statusAnterior = pedido.Status;
 
         var cliente = await PrepararEValidar(dados);
 
         // Só confere a regra se a etapa foi alterada nesta edição (e se não for pedido antigo)
-        if (cliente is not null && dados.Status != pedido.Status && !dados.Historico)
-            ValidarStatusComPagamento(dados, cliente, pedido.ValorPago);
+        if (cliente is not null && dados.Status != pedido.Status && !dados.Historico &&
+            PedidoServico.ErroStatusSemPagamento(dados, cliente, pedido.ValorPago) is { } erroPagamento)
+            ModelState.AddModelError(nameof(Pedido.Status), erroPagamento);
 
-        // Estoque: os materiais ficam baixados em "Em produção", "Pronto" e "Entregue"
-        // (e continuam baixados se um pedido que já tinha sido produzido for cancelado)
+        // Estoque: se o material vai ficar baixado, confere se tem (contando o que a lista antiga devolve)
         var estavaBaixado = pedido.EstoqueBaixado;
-        var materiaisAntigos = pedido.Materiais.Select(m => new PedidoMaterial { MaterialId = m.MaterialId, Quantidade = m.Quantidade }).ToList();
-        // Pedido antigo nunca fica baixado: se ele tinha baixado antes, o material volta para o estoque
-        var deveFicarBaixado = !dados.Historico && (dados.UsaMateriais || (dados.Status == StatusPedido.Cancelado && estavaBaixado));
-
-        if (deveFicarBaixado)
-            foreach (var falta in await VerificarFaltas(dados.Materiais, estavaBaixado ? materiaisAntigos : null))
+        if (PedidoServico.DeveFicarBaixado(dados, estavaBaixado))
+            foreach (var falta in await estoque.VerificarFaltasAsync(dados.Materiais, estavaBaixado ? pedido.Materiais : null))
                 ModelState.AddModelError(string.Empty, $"Estoque insuficiente — {falta}");
 
         if (!ModelState.IsValid || cliente is null)
@@ -210,46 +193,16 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
             return View("Form", dados);
         }
 
-        pedido.ClienteId = dados.ClienteId;
-        pedido.Cliente = cliente;
-        pedido.DataPedido = dados.DataPedido;
-        pedido.DataEntrega = dados.DataEntrega;
-        pedido.FormaEntrega = dados.FormaEntrega;
-        pedido.EnderecoEntrega = dados.EnderecoEntrega;
-        pedido.ValorFrete = dados.ValorFrete;
-        pedido.TaxaUrgencia = dados.TaxaUrgencia;
-        pedido.CondicaoPagamento = dados.CondicaoPagamento;
-        pedido.Status = dados.Status;
-        pedido.Observacoes = dados.Observacoes;
-        pedido.Historico = dados.Historico;
+        var msgEstoque = await pedidos.AtualizarAsync(pedido, dados, cliente);
 
-        // Troca a lista de itens pela que veio do formulário
-        db.ItensPedido.RemoveRange(pedido.Itens);
-        pedido.Itens = dados.Itens;
-
-        // Estoque: devolve o que tinha sido baixado e baixa de novo pela lista nova (se for o caso)
-        if (estavaBaixado)
-            await MovimentarEstoque(materiaisAntigos, +1, pedido.Id);
-        db.PedidoMateriais.RemoveRange(pedido.Materiais);
-        pedido.Materiais = dados.Materiais;
-        if (deveFicarBaixado)
-            await MovimentarEstoque(pedido.Materiais, -1, pedido.Id);
-        pedido.EstoqueBaixado = deveFicarBaixado && pedido.Materiais.Count > 0;
-
-        await db.SaveChangesAsync();
-
-        var msgEstoque =
-            !estavaBaixado && pedido.EstoqueBaixado ? " Materiais baixados do estoque." :
-            estavaBaixado && !pedido.EstoqueBaixado ? " Materiais devolvidos ao estoque." :
-            estavaBaixado ? " Estoque ajustado à nova lista de materiais." : "";
         // Mudou de etapa na edição: abre o WhatsApp sozinho, igual ao botão de avançar
         var msgWhats = pedido.Status != statusAnterior ? AbrirWhatsAppDaEtapa(pedido, mensagens) : "";
         Sucesso("Pedido atualizado." + msgEstoque + msgWhats);
-        await AvisarEstoqueBaixo(pedido.Materiais);
+        AvisoSeHouver(await estoque.AvisoEstoqueBaixoAsync(pedido.Materiais));
         if (pedido.ValorPago > pedido.ValorTotal)
             Aviso($"Atenção: o valor já pago ({Real(pedido.ValorPago)}) ficou maior que o novo total ({Real(pedido.ValorTotal)}).");
         else
-            AvisarRegraDePagamento(pedido);
+            AvisoSeHouver(PedidoServico.AvisoRegraDePagamento(pedido));
 
         return RedirectToAction(nameof(Detalhes), new { id });
     }
@@ -262,43 +215,20 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
     [HttpPost]
     public async Task<IActionResult> AvancarStatus(int id, string? returnUrl, [FromServices] MensagensWhatsApp mensagens)
     {
-        var pedido = await CarregarPedido(id);
+        var pedido = await pedidos.CarregarAsync(id);
         if (pedido is null) return NotFound();
 
-        var proximo = pedido.Status.Proximo();
-        if (proximo is null) return VoltarPara(returnUrl, nameof(Detalhes), new { id });
-
-        // Regra do atelier: só sai do Orçamento (arte e produção) com o pagamento (ou a entrada) recebido
-        if (pedido.Status == StatusPedido.Orcamento && !pedido.PodeIniciarProducao && !pedido.Historico)
+        var resultado = await pedidos.AvancarEtapaAsync(pedido);
+        if (!resultado.Avancou)
         {
-            Erro(pedido.CondicaoPagamento == CondicaoPagamento.Metade
-                ? $"Pedido #{id}: falta receber a entrada de 50% ({Real(pedido.FaltaParaProduzir)}) para começar a arte."
-                : $"Pedido #{id}: o pagamento é antecipado. Falta receber {Real(pedido.FaltaParaProduzir)} para começar a arte.");
+            if (resultado.Erro is not null) Erro(resultado.Erro);
             return VoltarPara(returnUrl, nameof(Detalhes), new { id });
         }
 
-        // Ao entrar "Em produção": confere e dá baixa nos materiais do estoque
-        var baixouAgora = false;
-        if (proximo == StatusPedido.EmProducao && !pedido.EstoqueBaixado && !pedido.Historico && pedido.Materiais.Count > 0)
-        {
-            var faltas = await VerificarFaltas(pedido.Materiais);
-            if (faltas.Count > 0)
-            {
-                Erro($"Pedido #{id}: não dá para começar a produção, falta material no estoque — {string.Join("; ", faltas)}. " +
-                     "Dê entrada no Estoque ou ajuste a lista de materiais do pedido.");
-                return VoltarPara(returnUrl, nameof(Detalhes), new { id });
-            }
-            await MovimentarEstoque(pedido.Materiais, -1, pedido.Id);
-            pedido.EstoqueBaixado = true;
-            baixouAgora = true;
-        }
-
-        pedido.Status = proximo.Value;
-        await db.SaveChangesAsync();
-        Sucesso($"Pedido #{pedido.Id} agora está: {pedido.Status.Nome()}." + (baixouAgora ? " Materiais baixados do estoque." : "") +
+        Sucesso($"Pedido #{pedido.Id} agora está: {pedido.Status.Nome()}." + (resultado.BaixouEstoque ? " Materiais baixados do estoque." : "") +
                 AbrirWhatsAppDaEtapa(pedido, mensagens));
-        if (baixouAgora)
-            await AvisarEstoqueBaixo(pedido.Materiais);
+        if (resultado.BaixouEstoque)
+            AvisoSeHouver(await estoque.AvisoEstoqueBaixoAsync(pedido.Materiais));
 
         if (pedido.Status == StatusPedido.Entregue && pedido.ValorRestante > 0)
             Aviso(pedido.CondicaoPagamento == CondicaoPagamento.Depois
@@ -409,30 +339,11 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
     [HttpPost]
     public async Task<IActionResult> Excluir(int id)
     {
-        var pedido = await CarregarPedido(id);
+        var pedido = await pedidos.CarregarAsync(id);
         if (pedido is null) return NotFound();
 
-        // Pedido excluído (ex.: cadastrado por engano): devolve ao estoque o que tinha sido baixado
-        var devolveu = pedido.EstoqueBaixado && pedido.Materiais.Count > 0;
-        if (devolveu)
-            await MovimentarEstoque(pedido.Materiais, +1, pedido.Id);
-
-        db.Pedidos.Remove(pedido); // itens, pagamentos, materiais e fotos são excluídos junto (cascata)
-        await db.SaveChangesAsync();
-
-        // O histórico do estoque guarda só o NÚMERO do pedido. Como o número pode ser reaproveitado (abaixo),
-        // tira o vínculo e deixa anotado, para a baixa antiga não aparecer como se fosse do pedido novo.
-        await db.MovimentacoesEstoque
-            .Where(m => m.PedidoId == id)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(m => m.PedidoId, (int?)null)
-                .SetProperty(m => m.Observacao, m => (m.Observacao ?? $"Pedido #{id}") + " (pedido excluído)"));
-
-        // Libera a numeração: o SQLite guarda o último número usado na tabela "sqlite_sequence"
-        // e continuaria do 191 mesmo com o 190 excluído. Aqui ele volta para o maior número que ainda existe.
-        // (Só reaproveita quando o excluído era o último; um número do meio fica vago para não trocar o nº de pedidos já enviados.)
-        await db.Database.ExecuteSqlRawAsync(
-            """UPDATE sqlite_sequence SET seq = (SELECT IFNULL(MAX("Id"), 0) FROM "Pedidos") WHERE name = 'Pedidos';""");
+        // Devolve o material, tira o número do histórico do estoque e libera a numeração (PedidoServico)
+        var devolveu = await pedidos.ExcluirAsync(pedido);
 
         // Apaga do disco a pasta com as fotos do pedido
         var pasta = PastaDoPedido(id);
@@ -451,9 +362,9 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
     // GET /Pedidos/Orcamento/5
     public async Task<IActionResult> Orcamento(int id)
     {
-        var pedido = await CarregarPedido(id);
+        var pedido = await pedidos.CarregarAsync(id);
         if (pedido is null) return NotFound();
-        await ContarPedidosDaCliente(pedido);
+        await pedidos.ContarPedidosDaClienteAsync(pedido);
 
         ViewBag.Atelier = config.GetSection("Atelier");
         ViewBag.ValidadeDias = config.GetValue("Atelier:ValidadeOrcamentoDias", 7);
@@ -484,7 +395,7 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
     [RequestSizeLimit(30_000_000)]
     public async Task<IActionResult> EnviarOrcamentoWhatsApp(int id, IFormFile? pdf, [FromServices] MensagensWhatsApp mensagens)
     {
-        var pedido = await CarregarPedido(id);
+        var pedido = await pedidos.CarregarAsync(id);
         if (pedido is null) return NotFound();
         if (pdf is null || pdf.Length == 0) return BadRequest(new { erro = "O PDF não chegou. Tente de novo." });
 
@@ -528,10 +439,20 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
         var pedido = await db.Pedidos.FindAsync(id);
         if (pedido is null) return NotFound();
 
+        // Volta para o cartão certo da tela: Foto final, Pagamento (comprovante) ou Fotos da arte
+        var ancora = tipo switch { TipoArquivo.FotoFinal => "foto-final", TipoArquivo.Comprovante => "pagamento", _ => "fotos" };
+
         if (arquivos is null || arquivos.Count == 0)
         {
             Erro("Escolha pelo menos uma foto ou arquivo para enviar.");
-            return RedirectToAction(nameof(Detalhes), new { id });
+            return RedirectToAction(nameof(Detalhes), null, new { id }, ancora);
+        }
+
+        // A foto final é a do pedido entregue
+        if (tipo == TipoArquivo.FotoFinal && pedido.Status != StatusPedido.Entregue)
+        {
+            Erro("A foto final é enviada quando o pedido estiver \"Entregue\".");
+            return RedirectToAction(nameof(Detalhes), null, new { id }, ancora);
         }
 
         var pasta = PastaDoPedido(id);
@@ -572,10 +493,10 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
         }
         await db.SaveChangesAsync();
 
-        if (enviados > 0) Sucesso(enviados == 1 ? "Arquivo enviado!" : $"{enviados} arquivos enviados!");
+        if (enviados > 0) Sucesso(enviados == 1 ? $"{tipo.Nome()} enviado(a)!" : $"{enviados} arquivos enviados ({tipo.Nome()})!");
         if (recusados.Count > 0) Erro("Não enviados: " + string.Join("; ", recusados) + ". Aceita JPG, PNG, WEBP, GIF ou PDF até 10 MB.");
 
-        return RedirectToAction(nameof(Detalhes), new { id });
+        return RedirectToAction(nameof(Detalhes), null, new { id }, ancora);
     }
 
     /// <summary>Mostra a foto/arquivo (só para quem está logado).</summary>
@@ -604,7 +525,8 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
         db.ArquivosPedido.Remove(arquivo);
         await db.SaveChangesAsync();
         Sucesso("Arquivo excluído.");
-        return RedirectToAction(nameof(Detalhes), new { id });
+        var ancora = arquivo.Tipo switch { TipoArquivo.FotoFinal => "foto-final", TipoArquivo.Comprovante => "pagamento", _ => "fotos" };
+        return RedirectToAction(nameof(Detalhes), null, new { id }, ancora);
     }
 
     [HttpPost]
@@ -626,7 +548,7 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
     [HttpPost]
     public async Task<IActionResult> RegistrarPagamento(int id, decimal valor, FormaPagamento forma, DateTime? data, string? observacao)
     {
-        var pedido = await CarregarPedido(id);
+        var pedido = await pedidos.CarregarAsync(id);
         if (pedido is null) return NotFound();
 
         if (!ModelState.IsValid || valor <= 0)
@@ -669,19 +591,10 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
     // Auxiliares
     // ==========================================================
 
-    private Task<Pedido?> CarregarPedido(int id) =>
-        db.Pedidos
-            .Include(p => p.Cliente)
-            .Include(p => p.Itens).ThenInclude(i => i.Adicionais)
-            .Include(p => p.Pagamentos.OrderBy(pg => pg.Data))
-            .Include(p => p.Materiais).ThenInclude(pm => pm.Material)
-            .Include(p => p.Arquivos.OrderByDescending(a => a.EnviadoEm))
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(p => p.Id == id);
-
     /// <summary>
-    /// Limpa as linhas de item vazias, aplica as regras do atelier e devolve o cliente
-    /// (ou null se não encontrado). Os erros ficam no ModelState.
+    /// Parte da TELA da validação: tira as linhas em branco do formulário (itens e materiais) e transforma os erros
+    /// das linhas em mensagens no topo ("Item 2: Informe o produto."). Depois chama o PedidoServico, que aplica
+    /// as regras do atelier, e coloca os erros dele no ModelState. Devolve a cliente (ou null).
     /// </summary>
     private async Task<Cliente?> PrepararEValidar(Pedido pedido)
     {
@@ -700,16 +613,6 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
         }
         pedido.Itens = pedido.Itens.Where((_, indice) => !vazias.Contains(indice)).ToList();
 
-        if (pedido.Itens.Count == 0)
-            ModelState.AddModelError(string.Empty, "Adicione pelo menos um item ao pedido.");
-
-        // Preço de cada unidade = preço base + adicionais (ex.: 90 + nome em dourado 10 = 100)
-        foreach (var item in pedido.Itens)
-        {
-            item.Adicionais = item.Adicionais.Where(a => !string.IsNullOrWhiteSpace(a.Descricao)).ToList();
-            item.PrecoUnitario = item.PrecoBase + item.Adicionais.Sum(a => a.Valor);
-        }
-
         // 2) Erros dos itens viram mensagens no topo ("Item 2: Informe o produto.")
         foreach (var (chave, entrada) in ModelState.Where(e => e.Key.StartsWith("Itens[") && e.Value!.Errors.Count > 0).ToList())
         {
@@ -719,25 +622,7 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
                 ModelState.AddModelError(string.Empty, $"Item {numero}: {erro.ErrorMessage}");
         }
 
-        // 3) Produtos do catálogo: confere o vínculo e copia o tempo de produção da ficha
-        var idsProdutos = pedido.Itens.Where(i => i.ProdutoId > 0).Select(i => i.ProdutoId!.Value).Distinct().ToList();
-        var produtos = await db.Produtos.Include(p => p.Materiais)
-            .Where(p => idsProdutos.Contains(p.Id))
-            .AsSplitQuery()
-            .ToDictionaryAsync(p => p.Id);
-        foreach (var item in pedido.Itens)
-        {
-            if (item.ProdutoId is int idProduto && produtos.TryGetValue(idProduto, out var produto))
-                // Tempo de uma unidade: no lote, o tempo da ficha dividido pelas peças do lote
-                item.TempoPrevistoMinutos = (double)produto.TempoProducaoMinutos / Math.Max(1, produto.PecasPorLote);
-            else
-            {
-                item.ProdutoId = null;
-                item.TempoPrevistoMinutos = 0;
-            }
-        }
-
-        // 4) Materiais extras (escolhidos à mão): ignora linhas sem material, junta material repetido e confere se existe
+        // 3) Linhas de material extra sem material escolhido são ignoradas; os erros das outras vão para o topo
         foreach (var chave in ModelState.Keys.Where(k => k.StartsWith("Materiais[")).ToList())
         {
             var fim = chave.IndexOf(']');
@@ -752,144 +637,18 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
             foreach (var erro in entrada!.Errors)
                 ModelState.AddModelError(string.Empty, $"Material {numero}: {erro.ErrorMessage}");
         }
-        var extras = pedido.Materiais
-            .Where(m => m.MaterialId > 0)
-            .GroupBy(m => m.MaterialId)
-            .Select(g => new PedidoMaterial { MaterialId = g.Key, Quantidade = Math.Round(g.Sum(m => m.Quantidade), 3), Extra = true })
-            .ToList();
-        var idsMateriais = extras.Select(m => m.MaterialId).ToList();
-        var existentes = await db.Materiais.Where(m => idsMateriais.Contains(m.Id)).Select(m => m.Id).ToListAsync();
-        if (existentes.Count != idsMateriais.Count)
-            ModelState.AddModelError(string.Empty, "Algum material escolhido não existe mais no estoque.");
 
-        // 5) Materiais da ficha: quantidade da ficha × quantidade do item ÷ peças do lote
-        //    (recalculado a cada vez que o pedido é salvo). Ficha de uma peça: ÷ 1.
-        var daFicha = pedido.Itens
-            .Where(i => i.ProdutoId is not null)
-            .SelectMany(i =>
-            {
-                var daFichaProduto = produtos[i.ProdutoId!.Value];
-                var pecas = Math.Max(1, daFichaProduto.PecasPorLote);
-                return daFichaProduto.Materiais.Select(pm => (pm.MaterialId, Quantidade: pm.Quantidade * i.Quantidade / pecas));
-            })
-            .GroupBy(x => x.MaterialId)
-            .Select(g => new PedidoMaterial { MaterialId = g.Key, Quantidade = Math.Round(g.Sum(x => x.Quantidade), 3), Extra = false })
-            .Where(m => m.Quantidade > 0)
-            .ToList();
-        pedido.Materiais = daFicha.Concat(extras).ToList();
-
-        // 6) Cliente
-        Cliente? cliente = null;
-        if (pedido.ClienteId > 0)
-        {
-            cliente = await db.Clientes.FindAsync(pedido.ClienteId);
-            if (cliente is null)
-                ModelState.AddModelError(nameof(Pedido.ClienteId), "Cliente não encontrado.");
-        }
-
-        // 7) Datas
-        if (pedido.DataEntrega.Date < pedido.DataPedido.Date)
-            ModelState.AddModelError(nameof(Pedido.DataEntrega), "O prazo de entrega não pode ser antes da data do pedido.");
-
-        // 8) Entrega ou retirada
-        if (pedido.FormaEntrega == FormaEntrega.Retirada)
-        {
-            pedido.EnderecoEntrega = null;
-            pedido.ValorFrete = 0; // retirada não tem frete
-        }
-        else if (string.IsNullOrWhiteSpace(pedido.EnderecoEntrega))
-        {
-            if (!string.IsNullOrWhiteSpace(cliente?.EnderecoCompleto))
-                pedido.EnderecoEntrega = cliente.EnderecoCompleto; // usa o endereço do cadastro
-            else if (cliente is not null)
-                ModelState.AddModelError(nameof(Pedido.EnderecoEntrega), "Informe o endereço de entrega (o cliente não tem endereço no cadastro).");
-        }
-
-        // 9) Pagar depois só para cliente fiel (marcada no cadastro)
-        if (pedido.CondicaoPagamento == CondicaoPagamento.Depois && cliente is { Recorrente: false })
-            ModelState.AddModelError(nameof(Pedido.CondicaoPagamento),
-                "\"Pagar depois\" é só para clientes fiéis. Marque a cliente como \"Cliente fiel\" no cadastro ou escolha outra condição.");
-
+        // 4) Regras do atelier (PedidoServico): preço, ficha, materiais, cliente, datas, entrega e pagamento
+        var (cliente, erros) = await pedidos.PrepararAsync(pedido);
+        foreach (var erro in erros)
+            ModelState.AddModelError(erro.Campo, erro.Mensagem);
         return cliente;
     }
 
-    /// <summary>
-    /// Regra do atelier no cadastro/edição: cliente que NÃO é fiel só pode ter o pedido salvo
-    /// como "Elaboração de arte", "Em produção", "Pronto" ou "Entregue" se o pagamento exigido pela condição já foi recebido.
-    /// </summary>
-    private void ValidarStatusComPagamento(Pedido pedido, Cliente cliente, decimal valorPago)
+    /// <summary>Mostra a mensagem amarela, se houver alguma.</summary>
+    private void AvisoSeHouver(string? mensagem)
     {
-        if (cliente.Recorrente || pedido.Status is StatusPedido.Orcamento or StatusPedido.Cancelado)
-            return;
-
-        var falta = pedido.EntradaNecessaria - valorPago;
-        if (falta > 0)
-            ModelState.AddModelError(nameof(Pedido.Status),
-                $"Cliente não marcada como fiel: para salvar como \"{pedido.Status.Nome()}\" é preciso ter recebido " +
-                $"{Real(pedido.EntradaNecessaria)} ({pedido.CondicaoPagamento.Nome()}). Falta {Real(falta)}. " +
-                "Salve como Orçamento ou informe o valor recebido.");
-    }
-
-    /// <summary>Avisa (sem bloquear) quando o pedido foi colocado em produção sem o pagamento exigido.</summary>
-    private void AvisarRegraDePagamento(Pedido pedido)
-    {
-        if (pedido.Status != StatusPedido.Orcamento && pedido.Status != StatusPedido.Cancelado && !pedido.PodeIniciarProducao)
-            Aviso($"Atenção: este pedido está \"{pedido.Status.Nome()}\" mas ainda falta {Real(pedido.FaltaParaProduzir)} " +
-                  $"da condição \"{pedido.CondicaoPagamento.Nome()}\".");
-    }
-
-    // ---------- Estoque ----------
-
-    /// <summary>Lista o que falta no estoque para a lista de materiais (considerando o que será devolvido antes).</summary>
-    private async Task<List<string>> VerificarFaltas(IEnumerable<PedidoMaterial> necessarios, IEnumerable<PedidoMaterial>? devolvidos = null)
-    {
-        // Soma o mesmo material (da ficha + extra) antes de comparar com o estoque
-        var lista = necessarios.GroupBy(m => m.MaterialId).Select(g => (MaterialId: g.Key, Quantidade: g.Sum(m => m.Quantidade))).ToList();
-        var ids = lista.Select(m => m.MaterialId).ToList();
-        var materiais = await db.Materiais.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id);
-        var devolucao = (devolvidos ?? Enumerable.Empty<PedidoMaterial>()).GroupBy(d => d.MaterialId).ToDictionary(g => g.Key, g => g.Sum(d => d.Quantidade));
-
-        var faltas = new List<string>();
-        foreach (var (materialId, quantidade) in lista)
-        {
-            if (!materiais.TryGetValue(materialId, out var m) || !m.ControlaEstoque) continue; // item só de custo: não tem estoque
-            var disponivel = m.QuantidadeAtual + devolucao.GetValueOrDefault(materialId);
-            if (quantidade > disponivel + 0.0001)
-                faltas.Add($"{m.Nome}: precisa {m.TipoMedida.Formatar(quantidade)}, tem {m.TipoMedida.Formatar(disponivel)}");
-        }
-        return faltas;
-    }
-
-    /// <summary>Tira (sinal -1) ou devolve (sinal +1) os materiais no estoque. Salva junto com o pedido.</summary>
-    private async Task MovimentarEstoque(IEnumerable<PedidoMaterial> lista, int sinal, int pedidoId)
-    {
-        var itens = lista.ToList();
-        var ids = itens.Select(m => m.MaterialId).Distinct().ToList();
-        var materiais = await db.Materiais.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id);
-
-        foreach (var pm in itens)
-        {
-            if (!materiais.TryGetValue(pm.MaterialId, out var m) || !m.ControlaEstoque) continue; // item só de custo
-            var antes = m.QuantidadeAtual;
-            m.QuantidadeAtual = Math.Max(0, Math.Round(m.QuantidadeAtual + sinal * pm.Quantidade, 3));
-            m.AtualizadoEm = DateTime.Now;
-            HistoricoEstoque.Registrar(db, m,
-                sinal < 0 ? TipoMovimentacao.BaixaPedido : TipoMovimentacao.DevolucaoPedido,
-                m.QuantidadeAtual - antes, pedidoId, $"Pedido #{pedidoId}");
-        }
-    }
-
-    /// <summary>Depois da baixa, avisa se algum material chegou no mínimo ou esgotou.</summary>
-    private async Task AvisarEstoqueBaixo(IEnumerable<PedidoMaterial> lista)
-    {
-        var ids = lista.Select(m => m.MaterialId).Distinct().ToList();
-        if (ids.Count == 0) return;
-        var baixos = await db.Materiais
-            .Where(m => ids.Contains(m.Id) && m.ControlaEstoque && m.QuantidadeAtual <= m.QuantidadeMinima)
-            .OrderBy(m => m.Nome)
-            .ToListAsync();
-        if (baixos.Count > 0)
-            Aviso("Estoque baixo: " + string.Join(", ", baixos.Select(m => $"{m.Nome} ({m.QuantidadeTexto})")) + ". Hora de comprar.");
+        if (mensagem is not null) Aviso(mensagem);
     }
 
     private async Task CarregarClientes()

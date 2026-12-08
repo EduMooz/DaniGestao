@@ -28,7 +28,8 @@
     </div>
     <div class="col-md-5">
       <label asp-for="Cpf" class="form-label"></label> <small class="text-muted-ink">(opcional)</small>
-      <input asp-for="Cpf" class="form-control" placeholder="000.000.000-00" inputmode="numeric" data-mascara="cpf">
+      <input asp-for="Cpf" class="form-control" placeholder="CPF ou CNPJ (só os números)" data-mascara="cpf-cnpj" autocomplete="off">
+      <small class="text-muted-ink d-block" data-tipo-documento>Pessoa: CPF (11 números). Empresa: CNPJ (14 caracteres).</small>
       <span asp-validation-for="Cpf" class="text-danger small"></span>
     </div>
     <div class="col-md-3">

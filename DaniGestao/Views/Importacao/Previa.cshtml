@@ -34,14 +34,14 @@
     <div class="stat-card" style="--c: var(--lilas-claro)">
       <span class="stat-label"><i class="bi bi-person-plus"></i> Clientes @(previa ? "novas" : "cadastradas")</span>
       <strong>@clientesNovos</strong>
-      <small class="text-muted-ink">@(Model.ClientesExistentes > 0 ? $"{Model.ClientesExistentes} já estavam no sistema" : "nenhuma repetida")</small>
+      <small class="text-muted-ink">@(Model.ClientesAtualizados > 0 ? $"{Model.ClientesAtualizados} {(previa ? "serão atualizadas" : "atualizadas")} · " : "")@(Model.ClientesExistentes) sem mudança</small>
     </div>
   </div>
   <div class="col-6 col-xl-3">
     <div class="stat-card" style="--c: #DCE6DA">
       <span class="stat-label"><i class="bi bi-bag-check"></i> Pedidos antigos</span>
       <strong>@Model.PedidosNovos</strong>
-      <small class="text-muted-ink">@(Model.PedidosJaImportados > 0 ? $"{Model.PedidosJaImportados} já importados (pulados)" : "sem baixa no estoque")</small>
+      <small class="text-muted-ink">@(Model.PedidosAtualizados > 0 ? $"{Model.PedidosAtualizados} {(previa ? "serão atualizados" : "atualizados")} · " : "")@(Model.PedidosJaImportados) sem mudança · sem baixa no estoque</small>
     </div>
   </div>
   <div class="col-6 col-xl-3">
@@ -82,13 +82,14 @@
     {
       <div class="flex-grow-1">
         <strong>Está tudo certo?</strong>
-        <span class="text-muted-ink">Ao confirmar, o sistema faz um backup e cadastra @clientesNovos cliente(s) e @Model.PedidosNovos pedido(s). O estoque não muda.</span>
+        <span class="text-muted-ink">Ao confirmar, o sistema faz um backup, cadastra @clientesNovos cliente(s) e @Model.PedidosNovos pedido(s)
+          e atualiza @Model.ClientesAtualizados cliente(s) e @Model.PedidosAtualizados pedido(s). O estoque não muda.</span>
       </div>
       <button type="submit" class="btn btn-primaria"><i class="bi bi-check2-circle me-1"></i> Confirmar importação</button>
     }
     else
     {
-      <div class="flex-grow-1"><strong>Nada novo para importar:</strong> <span class="text-muted-ink">todas as clientes e pedidos desta planilha já estão no sistema.</span></div>
+      <div class="flex-grow-1"><strong>Nada novo para importar:</strong> <span class="text-muted-ink">todas as clientes e pedidos desta planilha já estão no sistema, sem mudanças.</span></div>
     }
     <a class="btn btn-link" asp-action="Index">Cancelar</a>
   </form>
@@ -117,12 +118,24 @@
               </tr>
             </thead>
             <tbody>
-              @foreach (var p in Model.Pedidos)
+              @* Primeiro os que mudam (atualizados), depois os novos, por último os sem mudança *@
+              @foreach (var p in Model.Pedidos.OrderByDescending(x => x.Atualizado).ThenBy(x => x.JaExiste))
               {
-                <tr class="@(p.JaExiste ? "linha-repetida" : "")">
+                <tr class="@(p.Atualizado ? "linha-atualizada" : p.JaExiste ? "linha-repetida" : "")">
                   <td class="text-nowrap">@(p.Numero?.ToString() ?? "—")</td>
                   <td class="text-nowrap">@p.Data.ToString("dd/MM/yy")</td>
-                  <td>@p.Cliente @if (p.JaExiste) { <span class="mini-badge">já importado</span> }</td>
+                  <td>
+                    @p.Cliente
+                    @if (p.Atualizado)
+                    {
+                      <span class="mini-badge selo-atualizado">@(previa ? "será atualizado" : "atualizado")</span>
+                      <ul class="lista-mudancas">
+                        @foreach (var m in p.Mudancas!) { <li>@m</li> }
+                      </ul>
+                    }
+                    else if (p.JaExiste) { <span class="mini-badge">sem mudança</span> }
+                    else { <span class="mini-badge selo-novo">novo</span> }
+                  </td>
                   <td>@p.Produto</td>
                   <td class="text-end text-nowrap">@p.Valor.ToString("C")</td>
                   <td class="text-end text-nowrap text-muted-ink">@(p.Custo?.ToString("C") ?? "—")</td>
@@ -154,10 +167,21 @@
               </tr>
             </thead>
             <tbody>
-              @foreach (var c in Model.Clientes)
+              @foreach (var c in Model.Clientes.OrderByDescending(x => x.Atualizada).ThenBy(x => x.JaExiste))
               {
-                <tr class="@(c.JaExiste ? "linha-repetida" : "")">
-                  <td>@c.Nome @if (c.JaExiste) { <span class="mini-badge">já cadastrada</span> }</td>
+                <tr class="@(c.Atualizada ? "linha-atualizada" : c.JaExiste ? "linha-repetida" : "")">
+                  <td>
+                    @c.Nome
+                    @if (c.Atualizada)
+                    {
+                      <span class="mini-badge selo-atualizado">@(previa ? "será atualizada" : "atualizada")</span>
+                      <ul class="lista-mudancas">
+                        @foreach (var m in c.Mudancas!) { <li>@m</li> }
+                      </ul>
+                    }
+                    else if (c.JaExiste) { <span class="mini-badge">sem mudança</span> }
+                    else { <span class="mini-badge selo-novo">nova</span> }
+                  </td>
                   <td class="text-nowrap">@c.Telefone</td>
                   <td>@c.Cidade</td>
                 </tr>
