@@ -381,7 +381,7 @@ public class PedidosController(PapelariaContext db, IConfiguration config, IWebH
         if (pedido is null) return NotFound();
         await pedidos.ContarPedidosDaClienteAsync(pedido);
 
-        ViewBag.Atelier = config.GetSection("Atelier");
+        ViewBag.Atelier = configuracoes.Atual;                           // tela Configurações → Dados do atelier
         ViewBag.ValidadeDias = configuracoes.Atual.ValidadeOrcamentoDias; // tela Configurações
         return View(pedido);
     }

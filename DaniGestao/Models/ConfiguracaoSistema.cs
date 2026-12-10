@@ -3,7 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace DaniGestao.Models;
 
 /// <summary>
-/// Regras do atelier que a Dani pode mudar na tela "Configurações", sem precisar mexer no código nem reinstalar.
+/// Regras e dados do atelier que a Dani pode mudar na tela "Configurações", sem precisar mexer no código nem reinstalar.
+/// (Os dados do atelier ficavam no appsettings.json; na primeira vez que o sistema abre, eles são copiados para cá.)
 /// Fica numa tabela com UMA linha só. Os valores padrão são os que o sistema usava antes (fixos no código).
 ///
 /// As regras de SEGURANÇA (tentativas de login, tempo de bloqueio, senha forte) ficam de fora de propósito:
@@ -18,6 +19,7 @@ public class ConfiguracaoSistema
     public const int PadraoDiasAniversarios = 7;
     public const int PadraoDiasAvisoBackup = 3;
     public const int PadraoBackupsGuardados = 30;
+    public const string PadraoNomeAtelier = "Meu atelier";
 
     public int Id { get; set; }
 
@@ -54,6 +56,54 @@ public class ConfiguracaoSistema
     [Display(Name = "Quantos backups guardar")]
     [Range(5, 365, ErrorMessage = "Use um número de 5 a 365.")]
     public int BackupsGuardados { get; set; } = PadraoBackupsGuardados;
+
+    // ---- Dados do atelier (aparecem no orçamento em PDF e nas mensagens do WhatsApp) ----
+
+    [Display(Name = "Nome do atelier")]
+    [Required(ErrorMessage = "Informe o nome do atelier.")]
+    [StringLength(80, ErrorMessage = "Máximo de 80 caracteres.")]
+    public string NomeAtelier { get; set; } = PadraoNomeAtelier;
+
+    [Display(Name = "WhatsApp do atelier")]
+    [StringLength(20, ErrorMessage = "Máximo de 20 caracteres.")]
+    [RegularExpression(@"^[\d\s()+\-]*$", ErrorMessage = "Use só números, espaços, parênteses, + e -.")]
+    public string? WhatsAppAtelier { get; set; }
+
+    [Display(Name = "Instagram")]
+    [StringLength(40, ErrorMessage = "Máximo de 40 caracteres.")]
+    public string? Instagram { get; set; }
+
+    [Display(Name = "E-mail")]
+    [StringLength(100, ErrorMessage = "Máximo de 100 caracteres.")]
+    [EmailAddress(ErrorMessage = "E-mail inválido.")]
+    public string? Email { get; set; }
+
+    [Display(Name = "Cidade")]
+    [StringLength(60, ErrorMessage = "Máximo de 60 caracteres.")]
+    public string? Cidade { get; set; }
+
+    [Display(Name = "Chave Pix")]
+    [StringLength(80, ErrorMessage = "Máximo de 80 caracteres.")]
+    public string? ChavePix { get; set; }
+
+    /// <summary>True quando algum dado do atelier foi preenchido (além do nome padrão).</summary>
+    public bool TemDadosDoAtelier =>
+        (!string.IsNullOrWhiteSpace(NomeAtelier) && NomeAtelier != PadraoNomeAtelier) ||
+        !string.IsNullOrWhiteSpace(WhatsAppAtelier) || !string.IsNullOrWhiteSpace(Instagram) ||
+        !string.IsNullOrWhiteSpace(Email) || !string.IsNullOrWhiteSpace(Cidade) || !string.IsNullOrWhiteSpace(ChavePix);
+
+    /// <summary>Copia os dados do atelier de outra configuração.</summary>
+    public void CopiarAtelierDe(ConfiguracaoSistema outra)
+    {
+        NomeAtelier = string.IsNullOrWhiteSpace(outra.NomeAtelier) ? PadraoNomeAtelier : outra.NomeAtelier.Trim();
+        WhatsAppAtelier = Limpar(outra.WhatsAppAtelier);
+        Instagram = Limpar(outra.Instagram);
+        Email = Limpar(outra.Email);
+        Cidade = Limpar(outra.Cidade);
+        ChavePix = Limpar(outra.ChavePix);
+    }
+
+    private static string? Limpar(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
 
     /// <summary>Cópia solta (sem ligação com o banco), para guardar no cache e usar nas telas.</summary>
     public ConfiguracaoSistema Copia() => (ConfiguracaoSistema)MemberwiseClone();

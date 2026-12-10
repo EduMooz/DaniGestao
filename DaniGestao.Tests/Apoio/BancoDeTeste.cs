@@ -17,7 +17,7 @@ public sealed class BancoDeTeste : IDisposable
     // O SQLite em memória só existe enquanto a conexão estiver aberta: por isso ela fica aberta até o Dispose.
     private readonly SqliteConnection conexao;
 
-    /// <summary>Serviços do sistema montados como no Program.cs (banco, configuração e mensagens do WhatsApp).</summary>
+    /// <summary>Serviços do sistema montados como no Program.cs (banco, configuração, configurações da tela e mensagens).</summary>
     public ServiceProvider Servicos { get; }
 
     public BancoDeTeste()
@@ -26,12 +26,14 @@ public sealed class BancoDeTeste : IDisposable
         conexao.Open();
 
         var configuracao = new ConfigurationBuilder()
+            // Simula um appsettings.json antigo, que ainda tinha o nome do atelier (hoje ele fica na tela Configurações)
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Atelier:Nome"] = "Atelier de Teste" })
             .Build();
 
         var servicos = new ServiceCollection();
         servicos.AddSingleton<IConfiguration>(configuracao);
         servicos.AddDbContext<PapelariaContext>(o => o.UseSqlite(conexao));
+        servicos.AddSingleton<ConfiguracoesServico>();
         servicos.AddSingleton<MensagensWhatsApp>();
         Servicos = servicos.BuildServiceProvider();
 

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using DaniGestao.Data;
 using DaniGestao.Models;
 using DaniGestao.Servicos;
 using DaniGestao.Tests.Apoio;
@@ -135,5 +136,157 @@ public class ConfiguracoesTests
         Assert.True(cliente.FielCom(4));
         Assert.False(cliente.FielCom(5));                      // com a regra em 5, 4 pedidos não bastam
         Assert.True(new Cliente { Recorrente = true, QuantidadePedidos = 0 }.FielCom(5)); // marcada à mão: sempre fiel
+    }
+
+    // ==========================================================
+    // Dados do atelier (antes no appsettings.json)
+    // ==========================================================
+
+    private static IConfiguration ConfigSemAtelier() => new ConfigurationBuilder().Build();
+
+    private static IConfiguration ConfigAntiga() => new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Atelier:Nome"] = "Atelier Antigo",
+            ["Atelier:Instagram"] = "@antigo",
+            ["Atelier:ChavePix"] = "16999990000"
+        })
+        .Build();
+
+    [Fact]
+    public void Dados_do_appsettings_antigo_passam_para_o_banco_na_primeira_vez()
+    {
+        using var banco = new BancoDeTeste();
+        var atual = Servico(banco, ConfigAntiga()).Atual;
+
+        Assert.Equal("Atelier Antigo", atual.NomeAtelier);
+        Assert.Equal("@antigo", atual.Instagram);
+        using var db = banco.NovoContexto();
+        var salva = Assert.Single(db.ConfiguracoesSistema);              // ficou guardado no banco
+        Assert.Equal("16999990000", salva.ChavePix);
+        Assert.Empty(db.RegistrosAlteracao);                             // mudança de lugar não entra no registro
+    }
+
+    [Fact]
+    public async Task Depois_de_preenchido_o_appsettings_nao_e_lido_de_novo()
+    {
+        using var banco = new BancoDeTeste();
+        var servico = Servico(banco, ConfigAntiga());
+        var dados = servico.Atual;
+        dados.NomeAtelier = "Atelier Novo";
+        dados.Instagram = null;                                          // apagado de propósito
+        using (var db = banco.NovoContexto())
+            await servico.SalvarAsync(db, dados);
+
+        var reaberto = Servico(banco, ConfigAntiga()).Atual;            // o arquivo antigo continua lá
+        Assert.Equal("Atelier Novo", reaberto.NomeAtelier);
+        Assert.Null(reaberto.Instagram);                                 // não voltou sozinho
+    }
+
+    [Fact]
+    public void Sistema_novo_sem_dados_usa_um_nome_generico_e_nao_grava_nada()
+    {
+        using var banco = new BancoDeTeste();
+        var atual = Servico(banco, ConfigSemAtelier()).Atual;
+
+        Assert.Equal(ConfiguracaoSistema.PadraoNomeAtelier, atual.NomeAtelier);
+        Assert.Null(atual.ChavePix);
+        using var db = banco.NovoContexto();
+        Assert.Empty(db.ConfiguracoesSistema);
+    }
+
+    [Fact]
+    public async Task Voltar_ao_padrao_nao_apaga_os_dados_do_atelier()
+    {
+        using var banco = new BancoDeTeste();
+        var servico = Servico(banco, ConfigSemAtelier());
+        var dados = servico.Atual;
+        dados.NomeAtelier = "Atelier da Dani";
+        dados.ChavePix = "pix@atelier.com";
+        dados.ValidadeOrcamentoDias = 20;
+        using (var db = banco.NovoContexto())
+        {
+            await servico.SalvarAsync(db, dados);
+            await servico.SalvarAsync(db, servico.Padrao(), comDadosDoAtelier: false);
+        }
+
+        Assert.Equal(7, servico.Atual.ValidadeOrcamentoDias);             // regra voltou
+        Assert.Equal("Atelier da Dani", servico.Atual.NomeAtelier);       // dados ficaram
+        Assert.Equal("pix@atelier.com", servico.Atual.ChavePix);
+    }
+
+    [Fact]
+    public void Email_invalido_e_nome_vazio_sao_recusados()
+    {
+        Assert.False(Valida(new ConfiguracaoSistema { Email = "dani.atelier" }));
+        Assert.False(Valida(new ConfiguracaoSistema { NomeAtelier = "" }));
+        Assert.False(Valida(new ConfiguracaoSistema { WhatsAppAtelier = "liga pra mim" }));
+        Assert.True(Valida(new ConfiguracaoSistema { Email = "dani@atelier.com", WhatsAppAtelier = "+55 (16) 99999-0000" }));
+    }
+
+    [Fact]
+    public async Task Mensagem_do_WhatsApp_usa_o_nome_e_o_pix_da_tela()
+    {
+        using var banco = new BancoDeTeste();
+        var servico = banco.Servicos.GetRequiredService<ConfiguracoesServico>();
+        var dados = servico.Atual;
+        dados.NomeAtelier = "Atelier Lilás";
+        dados.ChavePix = "pix@lilas.com";
+        using (var db = banco.NovoContexto())
+        {
+            await servico.SalvarAsync(db, dados);
+            // Mensagem personalizada só com as duas variáveis
+            db.Mensagens.Add(new MensagemWhatsApp { Chave = "OrcamentoPdf", Texto = "{atelier} · {pix}" });
+            await db.SaveChangesAsync();
+        }
+        banco.Mensagens.Recarregar();
+
+        var texto = banco.Mensagens.OrcamentoPdf(Dados.NovoPedido(Dados.NovoCliente(), preco: 10m));
+        Assert.Equal("Atelier Lilás · pix@lilas.com", texto);
+    }
+
+    // ==========================================================
+    // Senha inicial (antes no appsettings.json)
+    // ==========================================================
+
+    [Fact]
+    public void Quem_ainda_usa_a_senha_inicial_antiga_e_obrigada_a_trocar()
+    {
+        using var banco = new BancoDeTeste();
+        using (var db = banco.NovoContexto())
+        using (db.SemRegistro())
+        {
+            db.Usuarios.Add(new Usuario { Nome = "Dani", Login = "dani", SenhaHash = SenhaHelper.Gerar("8991") });
+            db.Usuarios.Add(new Usuario { Nome = "Ajudante", Login = "ajudante", SenhaHash = SenhaHelper.Gerar("Outra#Senha1") });
+            db.SaveChanges();
+        }
+        var configAntiga = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["AdminInicial:Senha"] = "8991" })
+            .Build();
+
+        using (var db = banco.NovoContexto())
+            DbInicializador.MarcarSenhaInicialAntiga(db, configAntiga);
+
+        using var leitura = banco.NovoContexto();
+        Assert.True(leitura.Usuarios.Single(u => u.Login == "dani").TrocarSenha);
+        Assert.False(leitura.Usuarios.Single(u => u.Login == "ajudante").TrocarSenha);
+    }
+
+    [Fact]
+    public void Sem_a_senha_antiga_no_appsettings_ninguem_e_marcado()
+    {
+        using var banco = new BancoDeTeste();
+        using (var db = banco.NovoContexto())
+        using (db.SemRegistro())
+        {
+            db.Usuarios.Add(new Usuario { Nome = "Dani", Login = "dani", SenhaHash = SenhaHelper.Gerar("8991") });
+            db.SaveChanges();
+        }
+
+        using (var db = banco.NovoContexto())
+            DbInicializador.MarcarSenhaInicialAntiga(db, ConfigSemAtelier());
+
+        using var leitura = banco.NovoContexto();
+        Assert.False(leitura.Usuarios.Single().TrocarSenha);
     }
 }

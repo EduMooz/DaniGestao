@@ -245,20 +245,32 @@ public static class DbInicializador
         new() { Descricao = "Salário", Valor = 2000m }
     ];
 
+    /// <summary>
+    /// Compatibilidade com as versões antigas: a senha inicial ficava no appsettings.json ("AdminInicial:Senha").
+    /// Se esse arquivo antigo ainda estiver no computador e a usuária ainda usar essa senha, liga a troca obrigatória
+    /// (Usuario.TrocarSenha) — assim a proteção continua mesmo depois que a senha sair do arquivo.
+    /// </summary>
+    public static void MarcarSenhaInicialAntiga(PapelariaContext db, IConfiguration config)
+    {
+        var senhaAntiga = config["AdminInicial:Senha"];
+        if (string.IsNullOrEmpty(senhaAntiga)) return;
+
+        var marcou = false;
+        foreach (var usuario in db.Usuarios.Where(u => !u.TrocarSenha).ToList())
+        {
+            if (!SenhaHelper.Verificar(senhaAntiga, usuario.SenhaHash)) continue;
+            usuario.TrocarSenha = true;
+            marcou = true;
+        }
+        if (marcou) db.SaveChanges();
+    }
+
     public static void Popular(PapelariaContext db, IConfiguration config)
     {
-        // Usuário da Dani (só na primeira vez)
-        if (!db.Usuarios.Any())
-        {
-            var admin = config.GetSection("AdminInicial");
-            db.Usuarios.Add(new Usuario
-            {
-                Nome = admin["Nome"] ?? "Dani",
-                Login = (admin["Login"] ?? "dani").Trim().ToLowerInvariant(),
-                SenhaHash = SenhaHelper.Gerar(admin["Senha"] ?? "papelaria123")
-            });
-            db.SaveChanges();
-        }
+        // Usuário: não é mais criado aqui com uma senha fixa do appsettings.json.
+        // Num sistema novo (sem nenhum usuário), a tela de login manda para o "Primeiro acesso",
+        // onde a própria Dani cria o usuário e uma senha forte (ContaController.PrimeiroAcesso).
+        MarcarSenhaInicialAntiga(db, config);
 
         // Precificação: valores da planilha da Dani (só na primeira vez; depois ela altera na tela Precificação)
         if (!db.ConfiguracoesPrecificacao.Any())

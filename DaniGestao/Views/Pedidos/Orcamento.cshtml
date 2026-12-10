@@ -2,8 +2,18 @@
 @using Microsoft.Extensions.Configuration
 @{
     Layout = null;
-    var atelier = ViewBag.Atelier as IConfigurationSection;
-    string Cfg(string chave) => atelier?[chave] ?? "";
+    // Dados do atelier: tela Configurações (antes ficavam no appsettings.json)
+    var atelier = ViewBag.Atelier as ConfiguracaoSistema ?? new ConfiguracaoSistema();
+    string Cfg(string chave) => chave switch
+    {
+        "Nome" => atelier.NomeAtelier,
+        "WhatsApp" => atelier.WhatsAppAtelier ?? "",
+        "Instagram" => atelier.Instagram ?? "",
+        "Email" => atelier.Email ?? "",
+        "Cidade" => atelier.Cidade ?? "",
+        "ChavePix" => atelier.ChavePix ?? "",
+        _ => ""
+    };
     var validadeDias = ViewBag.ValidadeDias as int? ?? 7;
     var emissao = DateTime.Today;
     var validoAte = emissao.AddDays(validadeDias);
@@ -63,7 +73,7 @@
       <div class="marca">
         <img class="marca-logo" src="~/img/icone-192.png" alt="Dani Daoud" />
         <div>
-          <h1>@(string.IsNullOrWhiteSpace(Cfg("Nome")) ? "Dani Daoud • Atelier de Papel" : Cfg("Nome"))</h1>
+          <h1>@Cfg("Nome")</h1>
           <p class="manuscrito">papelaria personalizada feita à mão</p>
         </div>
       </div>

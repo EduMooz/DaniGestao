@@ -41,6 +41,48 @@ public class AlterarSenhaViewModel
     public string ConfirmarSenha { get; set; } = "";
 }
 
+/// <summary>Primeiro acesso: cria o usuário da Dani num sistema novo (sem nenhum usuário).</summary>
+public class PrimeiroAcessoViewModel
+{
+    [Display(Name = "Seu nome")]
+    [Required(ErrorMessage = "Informe seu nome.")]
+    [StringLength(60, ErrorMessage = "Máximo de 60 caracteres.")]
+    public string Nome { get; set; } = "";
+
+    [Display(Name = "Usuário (para entrar no sistema)")]
+    [Required(ErrorMessage = "Escolha um usuário.")]
+    [StringLength(30, MinimumLength = 3, ErrorMessage = "Use de 3 a 30 caracteres.")]
+    [RegularExpression(@"^[A-Za-z0-9._-]+$", ErrorMessage = "Use só letras sem acento, números, ponto, hífen ou _ (sem espaços).")]
+    public string Login { get; set; } = "";
+
+    [Display(Name = "Senha")]
+    [Required(ErrorMessage = "Crie uma senha.")]
+    [StringLength(100, MinimumLength = 8, ErrorMessage = "A senha precisa ter pelo menos 8 caracteres.")]
+    [DataType(DataType.Password)]
+    public string Senha { get; set; } = "";
+
+    [Display(Name = "Confirmar senha")]
+    [Required(ErrorMessage = "Confirme a senha.")]
+    [Compare(nameof(Senha), ErrorMessage = "As senhas não são iguais.")]
+    [DataType(DataType.Password)]
+    public string ConfirmarSenha { get; set; } = "";
+}
+
+/// <summary>Conta de acesso na tela Configurações: nome que aparece no sistema e usuário do login.</summary>
+public class ContaViewModel
+{
+    [Display(Name = "Seu nome")]
+    [Required(ErrorMessage = "Informe seu nome.")]
+    [StringLength(60, ErrorMessage = "Máximo de 60 caracteres.")]
+    public string Nome { get; set; } = "";
+
+    [Display(Name = "Usuário (para entrar no sistema)")]
+    [Required(ErrorMessage = "Informe o usuário.")]
+    [StringLength(30, MinimumLength = 3, ErrorMessage = "Use de 3 a 30 caracteres.")]
+    [RegularExpression(@"^[A-Za-z0-9._-]+$", ErrorMessage = "Use só letras sem acento, números, ponto, hífen ou _ (sem espaços).")]
+    public string Login { get; set; } = "";
+}
+
 /// <summary>Dados da tela inicial (a "lousa digital").</summary>
 public class PainelViewModel
 {

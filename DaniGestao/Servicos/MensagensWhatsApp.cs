@@ -17,7 +17,7 @@ public record VariavelMensagem(string Nome, string Descricao, string Exemplo, bo
 /// ({nome}, {produtos}, {total}...) pelos dados do pedido ou do cliente.
 /// Os textos ficam em memória e são relidos do banco quando a Dani salva a tela "Mensagens".
 /// </summary>
-public class MensagensWhatsApp(IServiceScopeFactory scopes, IConfiguration config)
+public class MensagensWhatsApp(IServiceScopeFactory scopes, ConfiguracoesServico configuracoes)
 {
     private static readonly CultureInfo PtBR = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -52,7 +52,7 @@ public class MensagensWhatsApp(IServiceScopeFactory scopes, IConfiguration confi
         new("total", "valor total do pedido", "R$ 110,00"),
         new("falta_pagar", "quanto falta receber", "R$ 55,00"),
         new("data_entrega", "data de entrega", "28/11"),
-        new("pix", "chave Pix (configurada no appsettings.json)", "dani@email.com"),
+        new("pix", "chave Pix (da tela Configurações)", "dani@email.com"),
         new("frase_pagamento", "frase sobre o pagamento conforme a condição (antecipado / 50%)", " Para começar, a entrada é de R$ 55,00 (50%) e o restante na entrega."),
         new("frase_falta_pagar", "\"Falta acertar R$ X.\" (só quando falta pagar)", " Falta acertar R$ 55,00."),
         new("frase_entrega", "frase de entrega ou de retirada no atelier", " Já pode retirar aqui no atelier. Qual o melhor dia e horário?")
@@ -152,7 +152,7 @@ public class MensagensWhatsApp(IServiceScopeFactory scopes, IConfiguration confi
         {
             ["nome"] = PrimeiroNome(cliente?.Nome) + coroa,
             ["nome_completo"] = (cliente?.Nome ?? "").Trim() + coroa,
-            ["atelier"] = config["Atelier:Nome"] ?? "Atelier de Papel"
+            ["atelier"] = configuracoes.Atual.NomeAtelier   // tela Configurações → Dados do atelier
         };
     }
 
@@ -183,7 +183,7 @@ public class MensagensWhatsApp(IServiceScopeFactory scopes, IConfiguration confi
         valores["total"] = Real(p.ValorTotal);
         valores["falta_pagar"] = Real(p.ValorRestante);
         valores["data_entrega"] = p.DataEntrega.ToString("dd/MM", PtBR);
-        valores["pix"] = config["Atelier:ChavePix"] ?? "";
+        valores["pix"] = configuracoes.Atual.ChavePix ?? "";
         valores["frase_pagamento"] = p.CondicaoPagamento switch
         {
             CondicaoPagamento.Antecipado => $" Como é personalizado, o pagamento é antecipado ({Real(p.FaltaParaProduzir)}) e a produção começa assim que eu receber.",

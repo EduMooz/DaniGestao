@@ -11,21 +11,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DaniGestao.Controllers;
 
-/// <summary>Login, logout e troca de senha.</summary>
-public class ContaController(PapelariaContext db, IConfiguration config) : BaseController
+/// <summary>Login, primeiro acesso, logout e troca de senha.</summary>
+public class ContaController(PapelariaContext db) : BaseController
 {
     /// <summary>Nome da "marca" (claim) que obriga a trocar a senha antes de usar o sistema.</summary>
-    public const string ClaimTrocarSenha = "TrocarSenha";
-
-    /// <summary>Senha inicial do appsettings.json (a que está no Readme): enquanto ela for a senha, a troca é obrigatória.</summary>
-    private string SenhaInicial => config["AdminInicial:Senha"] ?? "papelaria123";
+    public const string ClaimTrocarSenha = Autenticacao.ClaimTrocarSenha;
 
     [AllowAnonymous]
     [HttpGet]
-    public IActionResult Login(string? returnUrl)
+    public async Task<IActionResult> Login(string? returnUrl)
     {
         if (User.Identity?.IsAuthenticated == true)
             return RedirectToAction("Index", "Painel");
+
+        // Sistema novo, sem nenhum usuário: primeiro é preciso criar o da Dani
+        if (!await db.Usuarios.AnyAsync())
+            return RedirectToAction(nameof(PrimeiroAcesso));
 
         return View(new LoginViewModel { ReturnUrl = returnUrl });
     }
@@ -34,6 +35,8 @@ public class ContaController(PapelariaContext db, IConfiguration config) : BaseC
     [HttpPost]
     public async Task<IActionResult> Login(LoginViewModel vm)
     {
+        if (!await db.Usuarios.AnyAsync())
+            return RedirectToAction(nameof(PrimeiroAcesso));
         if (!ModelState.IsValid) return View(vm);
 
         var login = vm.Login.Trim().ToLowerInvariant();
@@ -61,13 +64,12 @@ public class ContaController(PapelariaContext db, IConfiguration config) : BaseC
         TentativasLogin.Limpar(login);
         await db.RegistrarAsync(AcaoRegistro.Entrou, "Login", $"Usuário {usuario.Login}", usuario: usuario.Nome);
 
-        // Ainda com a senha inicial (a do Readme/appsettings)? Entra, mas só pode trocar a senha.
-        var usandoSenhaInicial = SenhaHelper.Verificar(SenhaInicial, usuario.SenhaHash);
-        await Entrar(usuario, vm.Lembrar, usandoSenhaInicial);
+        // Troca de senha obrigatória (ex.: ainda usa a antiga senha inicial)? Entra, mas só pode trocar a senha.
+        await Autenticacao.EntrarAsync(HttpContext, usuario, vm.Lembrar, usuario.TrocarSenha);
 
-        if (usandoSenhaInicial)
+        if (usuario.TrocarSenha)
         {
-            Aviso("Por segurança, troque a senha inicial antes de começar a usar o sistema.");
+            Aviso("Por segurança, crie uma senha nova antes de começar a usar o sistema.");
             return RedirectToAction(nameof(AlterarSenha));
         }
         return VoltarPara(vm.ReturnUrl, "Index", new { controller = "Painel" });
@@ -84,24 +86,46 @@ public class ContaController(PapelariaContext db, IConfiguration config) : BaseC
     [AllowAnonymous]
     public IActionResult Erro() => View();
 
-    /// <summary>
-    /// Cria o cookie de login.
-    /// Lembrar = false: o login vale até fechar o programa. Lembrar = true: vale até 8 horas sem uso (Program.cs).
-    /// </summary>
-    private async Task Entrar(Models.Usuario usuario, bool lembrar, bool precisaTrocarSenha)
-    {
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, usuario.Id.ToString()),
-            new(ClaimTypes.Name, usuario.Nome)
-        };
-        if (precisaTrocarSenha)
-            claims.Add(new Claim(ClaimTrocarSenha, "1"));
+    // ==========================================================
+    // Primeiro acesso: sistema novo, sem nenhum usuário
+    // ==========================================================
 
-        await HttpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)),
-            new AuthenticationProperties { IsPersistent = lembrar });
+    /// <summary>
+    /// Cria o usuário da Dani com uma senha forte escolhida por ela. Só funciona enquanto não existe NENHUM usuário:
+    /// depois disso, a tela manda para o login (ninguém consegue criar outro usuário por aqui).
+    /// Substitui a antiga senha inicial que ficava escrita no appsettings.json.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet]
+    public async Task<IActionResult> PrimeiroAcesso()
+    {
+        if (await db.Usuarios.AnyAsync()) return RedirectToAction(nameof(Login));
+        return View(new PrimeiroAcessoViewModel());
+    }
+
+    [AllowAnonymous]
+    [HttpPost]
+    public async Task<IActionResult> PrimeiroAcesso(PrimeiroAcessoViewModel vm)
+    {
+        if (await db.Usuarios.AnyAsync()) return RedirectToAction(nameof(Login));
+
+        if (!string.IsNullOrEmpty(vm.Senha) && RegraSenha.Validar(vm.Senha) is { } erroSenha)
+            ModelState.AddModelError(nameof(vm.Senha), erroSenha);
+        if (!ModelState.IsValid) return View(vm);
+
+        var usuario = new Usuario
+        {
+            Nome = vm.Nome.Trim(),
+            Login = vm.Login.Trim().ToLowerInvariant(),
+            SenhaHash = SenhaHelper.Gerar(vm.Senha)
+        };
+        db.UsuarioFixo = usuario.Nome; // Registro de alterações: quem criou foi ela mesma
+        db.Usuarios.Add(usuario);
+        await db.SaveChangesAsync();
+
+        await Autenticacao.EntrarAsync(HttpContext, usuario, lembrar: false, precisaTrocarSenha: false);
+        Sucesso($"Bem-vinda, {usuario.Nome}! Seu usuário foi criado. Confira os dados do atelier em Configurações.");
+        return RedirectToAction("Index", "Configuracoes");
     }
 
     [HttpGet]
@@ -120,9 +144,7 @@ public class ContaController(PapelariaContext db, IConfiguration config) : BaseC
         // Senha forte: 8+ caracteres, com letra, número e caractere especial
         if (!string.IsNullOrEmpty(vm.NovaSenha) && RegraSenha.Validar(vm.NovaSenha) is { } erroSenha)
             ModelState.AddModelError(nameof(vm.NovaSenha), erroSenha);
-        // A senha nova não pode ser a inicial (que está escrita no Readme) nem igual à atual
-        else if (vm.NovaSenha == SenhaInicial)
-            ModelState.AddModelError(nameof(vm.NovaSenha), "Escolha uma senha diferente da senha inicial do sistema.");
+        // A senha nova não pode ser igual à atual
         else if (!string.IsNullOrEmpty(vm.NovaSenha) && vm.NovaSenha == vm.SenhaAtual)
             ModelState.AddModelError(nameof(vm.NovaSenha), "A nova senha precisa ser diferente da atual.");
 
@@ -139,14 +161,12 @@ public class ContaController(PapelariaContext db, IConfiguration config) : BaseC
         }
 
         usuario.SenhaHash = SenhaHelper.Gerar(vm.NovaSenha);
+        usuario.TrocarSenha = false;
         await db.SaveChangesAsync();
 
         // Era a troca obrigatória: refaz o login sem a "marca", liberando o resto do sistema
         if (obrigatoria)
-        {
-            var atual = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            await Entrar(usuario, atual.Properties?.IsPersistent ?? false, precisaTrocarSenha: false);
-        }
+            await Autenticacao.RenovarAsync(HttpContext, usuario);
 
         Sucesso("Senha alterada com sucesso!");
         return RedirectToAction("Index", "Painel");

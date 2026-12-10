@@ -18,7 +18,7 @@ public abstract class BaseController : Controller
     protected void Aviso(string mensagem) => TempData["Aviso"] = mensagem;
 
     /// <summary>
-    /// Roda antes de qualquer tela. Se a usuária ainda está com a senha inicial (marca "TrocarSenha" no login),
+    /// Roda antes de qualquer tela. Se a troca de senha é obrigatória (marca "TrocarSenha" no login),
     /// manda para a troca de senha: o resto do sistema só abre depois da troca.
     /// As telas da Conta (trocar senha, sair) continuam liberadas.
     /// </summary>
@@ -26,7 +26,7 @@ public abstract class BaseController : Controller
     {
         if (User.HasClaim(ContaController.ClaimTrocarSenha, "1") && this is not ContaController)
         {
-            Aviso("Por segurança, troque a senha inicial antes de continuar.");
+            Aviso("Por segurança, crie uma senha nova antes de continuar.");
             context.Result = RedirectToAction("AlterarSenha", "Conta");
             return;
         }

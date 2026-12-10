@@ -125,7 +125,7 @@ Conferência com a planilha (*ESPECIAL - Planner Literário*: 60 min, materiais 
 
 - Na tela do pedido, **Orçamento (PDF)** abre o documento. **Baixar PDF** gera o arquivo (html2pdf.js). Sem internet, use **Imprimir → Salvar como PDF**.
 - **Enviar no WhatsApp com PDF**: o navegador gera o PDF e envia ao sistema, que o salva em `Documentos\Dani Gestão\Orçamentos`, **copia o arquivo para a área de transferência** (como o "Copiar" do Explorador, `Clipboard.SetFileDropList` numa thread STA) e abre a conversa da cliente com a mensagem pronta. Na conversa, **Ctrl+V** anexa o PDF e **Enter** envia. O link `wa.me` não aceita anexos; anexar sozinho só seria possível com a API paga do WhatsApp Business.
-- Os dados do atelier no orçamento (nome, WhatsApp, Instagram, e-mail, cidade, chave Pix e validade) ficam em `appsettings.json`, na seção `Atelier`.
+- Os dados do atelier no orçamento (nome, WhatsApp, Instagram, e-mail, cidade, chave Pix e validade) ficam na tela **Configurações → Dados do atelier** (antes ficavam no `appsettings.json`).
 - **Fotos da arte**: JPG, PNG, WEBP, GIF ou PDF (até 10 MB cada), marcadas como referência, rascunho, arte aprovada ou outro. A arte aprovada aparece no orçamento.
 - **Comprovantes de pagamento**: anexados pelo botão **Anexar** no cartão **Pagamento** (ou escolhendo "Comprovante de pagamento" no envio de fotos); ficam listados no próprio cartão Pagamento.
 - **Foto final**: quando o pedido está **Entregue**, aparece o cartão **Foto final** para enviar a foto do produto pronto/entregue (o sistema recusa foto final em outra etapa).
@@ -180,7 +180,8 @@ O sistema **não se conecta direto à nuvem**. Ele salva o backup numa pasta do 
 - **Senha forte (login e backup):** pelo menos 8 caracteres, com **letra, número e caractere especial** (`Servicos/RegraSenha.cs`). A tela marca em verde cada regra cumprida enquanto ela digita; quem decide é o servidor, que diz exatamente o que falta (ex.: "A senha precisa ter um número e ter um caractere especial").
 - **Backup com senha:** na tela **Backup → Senha do backup**, a Dani cadastra uma senha e os backups passam a ser arquivos **`.dgbackup` cifrados com AES-256-GCM** (`Servicos/CriptografiaBackup.cs`). A senha vira a chave por **PBKDF2** (SHA-256, 200 mil repetições, sal aleatório); o GCM também detecta arquivo alterado ou senha errada. Sem a senha, o arquivo não abre nem como .zip.
 - **Backup automático continua sozinho:** a senha fica no `backup.json` **cifrada pelo Windows (DPAPI)** — só o usuário do Windows deste computador consegue lê-la. Em **outro computador**, a restauração pede a senha digitada. **Sem a senha, não há como abrir o backup**: por isso a tela pede para anotá-la.
-- **Troca obrigatória da senha inicial:** enquanto a senha for a do `appsettings.json`, o login recebe a marca `TrocarSenha` e o `BaseController.OnActionExecuting` manda toda tela para **Alterar senha**. A nova senha precisa ser forte (veja acima) e não pode ser a inicial.
+- **Sem senha inicial escrita em arquivo:** num sistema novo (sem nenhum usuário), o login manda para o **Primeiro acesso**, onde a Dani cria o usuário e uma senha forte. A tela só funciona enquanto não existe nenhum usuário.
+- **Troca obrigatória:** quando `Usuario.TrocarSenha` está ligado, o login recebe a marca `TrocarSenha` e o `BaseController.OnActionExecuting` manda toda tela para **Alterar senha**. Compatibilidade: se um `appsettings.json` antigo ainda tiver `AdminInicial:Senha` e a usuária ainda usar essa senha, o sistema liga a troca obrigatória ao abrir (`DbInicializador.MarcarSenhaInicialAntiga`).
 - **Limite de tentativas:** 5 senhas erradas seguidas bloqueiam o login por 5 minutos (`Servicos/TentativasLogin.cs`).
 - **Login mais curto:** sem "Manter conectada", o login acaba ao fechar o programa; marcado, vale até **8 horas sem uso**. Cookie `HttpOnly` e `SameSite=Strict`.
 - **Já existia:** sistema só acessível pelo próprio computador (`127.0.0.1`), login obrigatório em todas as telas, senha com hash PBKDF2, proteção CSRF em todos os formulários, consultas parametrizadas (EF Core) e proteção contra "zip slip" na restauração.
@@ -202,8 +203,11 @@ Tela **Configurações** (menu lateral). Tabela `ConfiguracoesSistema` com **uma
 
 - **`ConfiguracoesServico`** (singleton, com **cache**): lê o banco ao abrir o programa (e depois de restaurar um backup) e troca o cache ao salvar, então vale no próximo clique, sem reiniciar. As telas recebem o serviço por injeção de dependência (`configuracoes.Atual`); o Model `Cliente` e o `BackupServico` recebem os valores em propriedades `static`.
 - **Limites** (`[Range]` no Model) impedem valores que quebrariam o sistema. Cada mudança entra no **Registro de alterações** ("Validade do orçamento (dias): 7 → 15").
+- **Dados do atelier** (nome, WhatsApp, Instagram, e-mail, cidade, chave Pix): usados no orçamento em PDF e nas variáveis `{atelier}` e `{pix}` das mensagens. Na primeira vez que esta versão abre, se o banco ainda não tiver dados do atelier e o `appsettings.json` antigo tiver a seção `Atelier`, os dados são copiados para o banco (uma vez só; depois o arquivo não é mais lido). "Voltar as regras ao padrão" não mexe nesses dados.
+- **Conta de acesso:** nome que aparece no sistema e usuário do login (único); a senha muda em **Alterar senha**.
 - **Segurança fica de fora de propósito:** senha forte e bloqueio após 5 tentativas não são editáveis, para ninguém conseguir enfraquecê-los pelo sistema.
 - **Banco:** tabela nova → migration `ConfiguracoesSistema` (`Add-Migration ConfiguracoesSistema`).
+- **Dados do atelier e troca obrigatória de senha:** colunas novas → migration `DadosDoAtelier` (`Add-Migration DadosDoAtelier`).
 
 ## Registro de alterações (auditoria)
 
@@ -248,7 +252,7 @@ O sistema abre como um **programa**: uma janela "Dani Gestão", com ícone na ba
    - **Programa (janela)** — padrão: abre a janela do programa.
    - **Navegador** — abre no navegador em `https://localhost:7180`, como antes (útil para usar as ferramentas do navegador).
 
-**Primeiro acesso:** usuário `dani` e a senha inicial definida em `AdminInicial:Senha` no `appsettings.json`. No primeiro login o sistema **obriga a criar uma senha nova** (senha forte: 8+ caracteres com letra, número e caractere especial) antes de liberar as telas.
+**Primeiro acesso:** num banco novo, a tela de login abre o **Primeiro acesso**: informe seu nome, um usuário e uma senha forte (8+ caracteres com letra, número e caractere especial). Depois, preencha os **dados do atelier** em **Configurações**.
 
 > Pelo terminal: `cd DaniGestao` e depois `dotnet run` (janela) ou `dotnet run -- --navegador` (navegador).
 
@@ -327,7 +331,7 @@ Navegador/janela ──► Controller (tela) ──► Serviço (regra de negóc
 ```
 DaniGestao/
 ├── Program.cs              → configuração (banco, login, cultura pt-BR, rotas)
-├── appsettings.json        → conexão do banco e usuário inicial
+├── appsettings.json        → conexão do banco (dados do atelier e usuário ficam no banco)
 ├── Models/                 → Cliente, Pedido, ItemPedido, Pagamento, Material, PedidoMaterial,
 │                             MovimentacaoEstoque, Produto, AdicionalCatalogo, ItemAdicional,
 │                             ArquivoPedido, Usuario, ProdutoMaterial, ConfiguracaoPrecificacao,
@@ -371,7 +375,7 @@ O projeto **DaniGestao.Tests** (xUnit), na mesma solução, confere sozinho as r
 | `ImportacaoTests` | Planilha .xlsx montada no teste: prévia sem gravar, clientes, pedidos antigos pagos com o nº da planilha, sem duplicar ao importar de novo, avisos e erros; **sincronização**: cliente e pedido atualizados pela planilha editada (sem perder o que foi escrito no sistema), endereço completo mantido e pedido feito no sistema intocado |
 | `FiltroPedidosTests` | Ordem pelo nº e pelo nome (ignorando acento e maiúscula), prazo de um dia ou período (datas invertidas arrumadas), retirada/entrega, entregue/não entregue, pago/sem valor/não pago e a aba que combina com os filtros |
 | `RegistroAlteracoesTests` | Quem/quando/o quê ao criar, "antes → depois" dos campos e dos itens, pedido novo numa linha só, salvar sem mudar nada não registra, pagamento no histórico do pedido, exclusão soltando o número, senha nunca gravada e o modo sem registro da importação |
-| `ConfiguracoesTests` | Valores padrão (os de antes), validade do appsettings respeitada, salvar valendo na hora e guardado no banco, uma linha só, cópia que não muda o sistema, mudança no Registro de alterações, limites recusados e a coroa seguindo a quantidade configurada |
+| `ConfiguracoesTests` | Valores padrão (os de antes), validade do appsettings respeitada, dados do atelier vindos do appsettings antigo uma vez só (e nunca mais), sistema novo com nome genérico, "voltar ao padrão" sem apagar o atelier, nome e Pix nas mensagens, senha inicial antiga ligando a troca obrigatória, salvar valendo na hora e guardado no banco, uma linha só, cópia que não muda o sistema, mudança no Registro de alterações, limites recusados e a coroa seguindo a quantidade configurada |
 | `WhatsAppTests` | Link com 55 e emojis (👑), telefone inválido, formatação de telefone, coroa na mensagem, abrir sozinho a partir de "Em produção" |
 
 - **Padrão dos testes (AAA):** cada teste **monta** os dados (Arrange), **executa** a regra (Act) e **confere** o resultado com `Assert` (Assert). Os nomes dos testes dizem a regra em português, então a lista do Gerenciador de Testes funciona como uma "documentação viva" das regras do atelier.

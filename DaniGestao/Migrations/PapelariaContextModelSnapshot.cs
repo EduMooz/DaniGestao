@@ -182,6 +182,14 @@ namespace DaniGestao.Migrations
                     b.Property<int>("BackupsGuardados")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ChavePix")
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Cidade")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("DiasAniversarios")
                         .HasColumnType("INTEGER");
 
@@ -191,6 +199,19 @@ namespace DaniGestao.Migrations
                     b.Property<int>("DiasProximasEntregas")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Email")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Instagram")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NomeAtelier")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("PedidosParaSerFiel")
                         .HasColumnType("INTEGER");
 
@@ -199,6 +220,10 @@ namespace DaniGestao.Migrations
 
                     b.Property<int>("ValidadeOrcamentoDias")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("WhatsAppAtelier")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -659,6 +684,9 @@ namespace DaniGestao.Migrations
                     b.Property<string>("SenhaHash")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("TrocarSenha")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 

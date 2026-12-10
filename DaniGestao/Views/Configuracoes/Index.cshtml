@@ -2,17 +2,55 @@
 @{
     ViewData["Title"] = "Configurações";
     var padrao = ViewBag.Padrao as ConfiguracaoSistema ?? new ConfiguracaoSistema();
+    var conta = ViewBag.Conta as ContaViewModel ?? new ContaViewModel();
 }
 
 <div class="page-head">
   <div>
-    <p class="eyebrow">Regras do atelier</p>
+    <p class="eyebrow">Atelier e regras</p>
     <h1 class="page-title">Configurações</h1>
-    <p class="text-muted-ink mb-0 mt-1">Mude as regras do sistema quando precisar. Vale na hora, sem reinstalar nada. Cada mudança fica no <a asp-controller="Alteracoes" asp-action="Index" asp-route-entidade="Configurações">Registro de alterações</a>.</p>
+    <p class="text-muted-ink mb-0 mt-1">Dados do atelier, sua conta de acesso e as regras do sistema. Vale na hora, sem reinstalar nada. Cada mudança fica no <a asp-controller="Alteracoes" asp-action="Index" asp-route-entidade="Configurações">Registro de alterações</a>.</p>
   </div>
 </div>
 
 <form asp-action="Index" method="post">
+  <section class="paper-card mb-4" id="atelier">
+    <h2 class="block-title"><i class="bi bi-shop"></i> Dados do atelier</h2>
+    <p class="small text-muted-ink">Aparecem no <strong>orçamento em PDF</strong> (cabeçalho, rodapé e chave Pix) e nas <strong>mensagens do WhatsApp</strong> (variáveis {atelier} e {pix}).</p>
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label asp-for="NomeAtelier" class="form-label"></label>
+        <input asp-for="NomeAtelier" class="form-control" maxlength="80">
+        <span asp-validation-for="NomeAtelier" class="text-danger small"></span>
+      </div>
+      <div class="col-md-6">
+        <label asp-for="ChavePix" class="form-label"></label>
+        <input asp-for="ChavePix" class="form-control" maxlength="80" placeholder="Telefone, e-mail, CPF/CNPJ ou chave aleatória">
+        <span asp-validation-for="ChavePix" class="text-danger small"></span>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <label asp-for="WhatsAppAtelier" class="form-label"></label>
+        <input asp-for="WhatsAppAtelier" class="form-control" maxlength="20" placeholder="(16) 99999-9999">
+        <span asp-validation-for="WhatsAppAtelier" class="text-danger small"></span>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <label asp-for="Instagram" class="form-label"></label>
+        <input asp-for="Instagram" class="form-control" maxlength="40" placeholder="@@seuatelier">
+        <span asp-validation-for="Instagram" class="text-danger small"></span>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <label asp-for="Email" class="form-label"></label>
+        <input asp-for="Email" type="email" class="form-control" maxlength="100">
+        <span asp-validation-for="Email" class="text-danger small"></span>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <label asp-for="Cidade" class="form-label"></label>
+        <input asp-for="Cidade" class="form-control" maxlength="60">
+        <span asp-validation-for="Cidade" class="text-danger small"></span>
+      </div>
+    </div>
+  </section>
+
   <div class="row g-4">
     <div class="col-lg-6">
       <section class="paper-card h-100">
@@ -104,7 +142,29 @@
   <div class="d-flex flex-wrap gap-2 align-items-center mt-4">
     <button type="submit" class="btn btn-primaria"><i class="bi bi-check-lg me-1"></i> Salvar configurações</button>
     <button type="submit" class="btn btn-link" asp-action="VoltarAoPadrao" formnovalidate
-            onclick="return confirm('Voltar todas as configurações para os valores padrão?');">Voltar ao padrão</button>
+            onclick="return confirm('Voltar as regras para os valores padrão? (Os dados do atelier não mudam.)');">Voltar as regras ao padrão</button>
   </div>
   <p class="small text-muted-ink mt-3 mb-0"><i class="bi bi-shield-lock me-1"></i>As regras de segurança (senha forte, bloqueio após 5 tentativas erradas) não ficam aqui de propósito: assim ninguém consegue enfraquecê-las pelo sistema.</p>
 </form>
+
+@* Conta de acesso: formulário separado (salva o usuário, não as configurações) *@
+<section class="paper-card mt-4" id="conta">
+  <h2 class="block-title"><i class="bi bi-person-lock"></i> Conta de acesso</h2>
+  <form asp-action="SalvarConta" method="post" class="row g-3 align-items-start">
+    <div class="col-md-5">
+      <label class="form-label" for="Conta_Nome">Seu nome</label>
+      <input class="form-control" id="Conta_Nome" name="Conta.Nome" value="@conta.Nome" maxlength="60" required>
+      @Html.ValidationMessage("Conta.Nome", null, new { @class = "text-danger small" })
+      <small class="text-muted-ink d-block">Aparece no Painel ("Bom dia, ...") e no Registro de alterações.</small>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="Conta_Login">Usuário (para entrar no sistema)</label>
+      <input class="form-control" id="Conta_Login" name="Conta.Login" value="@conta.Login" maxlength="30" required autocomplete="username">
+      @Html.ValidationMessage("Conta.Login", null, new { @class = "text-danger small" })
+    </div>
+    <div class="col-md-3 d-flex flex-column gap-2 pt-md-4">
+      <button type="submit" class="btn btn-ink"><i class="bi bi-check-lg me-1"></i> Salvar conta</button>
+      <a class="btn btn-outline-ink" asp-controller="Conta" asp-action="AlterarSenha"><i class="bi bi-key me-1"></i> Alterar senha</a>
+    </div>
+  </form>
+</section>

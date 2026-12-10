@@ -42,7 +42,9 @@ internal sealed class RegistroDeAlteracoes
         ["Texto"] = "Texto",
         ["AbrirAutomatico"] = "Abrir o WhatsApp sozinho",
         ["Login"] = "Usuário",
-        ["SenhaHash"] = "Senha"
+        ["SenhaHash"] = "Senha",
+        ["TrocarSenha"] = "Troca de senha obrigatória",
+        ["WhatsAppAtelier"] = "WhatsApp do atelier"
     };
 
     /// <summary>Listas "filhas" que aparecem resumidas dentro do registro do pai (ex.: os itens dentro do pedido).</summary>
